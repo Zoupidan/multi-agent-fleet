@@ -126,6 +126,21 @@ def touch_heartbeat(offset: int, last_update_id: int | None) -> None:
     }, mode=0o644)
 
 
+def record_exit(code: int, reason: str) -> None:
+    """Leave a death certificate the watchdog can read without systemd.
+
+    `systemctl show --property=ExecMainStatus` only exists on the systemd path.
+    On the nohup fallback a fatal 401/404 would look like an ordinary crash and be
+    restarted forever -- the 511-restarts noise this fix is supposed to remove.
+    """
+    statefile.atomic_write_json(os.path.join(config.STATE_DIR, "poller.exit.json"), {
+        "ts": int(time.time()),
+        "code": code,
+        "reason": reason,
+        "pid": os.getpid(),
+    }, mode=0o644)
+
+
 def handle(updates: list[dict], pol: policy_mod.Policy) -> int:
     """Persist accepted updates, then advance the offset past everything seen.
 
@@ -192,6 +207,12 @@ def main() -> int:
     log(f"poller started pid={os.getpid()} offset={offset}")
     backoff = 2.0
     webhook_cleared = False
+    # A successful start clears any previous death certificate, otherwise the
+    # watchdog would keep reading an old 401 after the token was fixed.
+    try:
+        os.remove(os.path.join(config.STATE_DIR, "poller.exit.json"))
+    except OSError:
+        pass
 
     while RUN:
         try:
@@ -203,6 +224,7 @@ def main() -> int:
         except Unauthorized as exc:
             log(f"FATAL unauthorized: {exc} -- token is dead, stopping so liveness reports it")
             print(f"poller: unauthorized: {exc}", file=sys.stderr)
+            record_exit(3, f"unauthorized: {exc}")
             return 3
         except RateLimited as exc:
             wait = exc.retry_after or 30
@@ -212,6 +234,7 @@ def main() -> int:
             if webhook_cleared:
                 log(f"409 again after deleteWebhook: {exc} -- stopping")
                 print(f"poller: webhook conflict: {exc}", file=sys.stderr)
+                record_exit(4, f"webhook conflict: {exc}")
                 return 4
             log(f"409 conflict, calling deleteWebhook once: {exc}")
             try:
@@ -226,6 +249,7 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 - unexpected: log then stop loudly
             log(f"UNEXPECTED {type(exc).__name__}: {exc!r} -- stopping")
             print(f"poller: unexpected: {exc}", file=sys.stderr)
+            record_exit(5, f"unexpected {type(exc).__name__}: {exc}")
             return 5
     log("poller stopped on signal")
     return 0

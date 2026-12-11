@@ -21,10 +21,26 @@ python -m pytest tests -q
 | B5 | 8 线程同时 claim，**恰好一个 ALLOW** | `test_reply_gate.py::test_concurrent_claims_only_one_wins` |
 | B7 | 进程活着但心跳过期 = 停滞；offset 回退 = 停滞；401 = 唤醒而非重启；只在窗口外升级 | `test_liveness.py`（7） |
 | B1 | 凭据目录优先、`TG_TOKEN` 次之、0600 文件最后；越权权限被拒；`describe_boundary()` 在同 uid 下如实返回 `none` | `test_token.py`（7） |
-| 传输 | 429 带 `retry_after`、401、409、传输异常各自成类；token 不进 payload | `test_broker.py`（8） |
+| 传输 | 429 带 `retry_after`、401、**404（畸形 token）**、409、传输异常各自成类；token 不进 payload | `test_broker.py`（9） |
+| 致命退出 | poller 写 `state/poller.exit.json` 死亡证明；无 systemd 时 liveness 也能读到退出码；成功启动清除旧证明 | `test_certificate.py`（4） |
 | 端到端 | 收→筛→批→提交→发送一次→二次拒绝→未知结果后 TTL 恢复 | `test_e2e.py`（7） |
 
 3 个 shell 脚本 `bash -n` 通过；全部 `py_compile` 通过。
+
+### 真跑过的那一段（不是 mock）
+
+用临时目录 + 占位 token 实际启动了 `poller.py`，走了真实的 `urllib` 与真实 `api.telegram.org`：
+
+```
+poller: unauthorized: getUpdates: 404 Not Found      exit=3
+state/poller.exit.json: {"code":3,"reason":"unauthorized: getUpdates: 404 Not Found"}
+liveness.py --json: {"verdict":"stalled", ..., "last_exit_code":3, "action":"auth_fault_wake"}  exit=4
+```
+
+这一段产生了两条**测试没覆盖到的真实事实**，已修进代码：
+
+1. **畸形 token 返回 404，不是 401。** 原先只把 401/403 归为致命，404 会落到"意外退出"，看门狗会一直重启。现在 401/403/404 同归 `Unauthorized`。
+2. **nohup 路径没有 `systemctl`，拿不到退出码。** 一条死 token 会被当普通崩溃无限重启（就是生产里 511 次重启的噪音）。现在 poller 退出时写死亡证明，`liveness.exit_code()` 先读它再问 systemd。
 
 两份 skip 是**平台事实**，不是"以后补"：
 

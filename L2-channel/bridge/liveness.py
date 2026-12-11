@@ -113,8 +113,17 @@ def verify(timeout: float = 20.0) -> bool:
 
 
 def exit_code() -> int | None:
-    """Read the poller's last exit code if systemd can tell us.
-    Returns None when unknown (nohup fallback, or no journal access)."""
+    """Last exit code, from the death certificate first, then systemd.
+
+    `poller.py` writes `state/poller.exit.json` on every fatal exit, so the nohup
+    fallback has the same information as `systemctl show --property=ExecMainStatus`.
+    Without this, a dead token on a non-systemd host looks like a crash and gets
+    restarted forever.
+    """
+    cert = statefile.read_json(os.path.join(config.STATE_DIR, "poller.exit.json")) or {}
+    code = cert.get("code")
+    if isinstance(code, int) and code > 0:
+        return code
     if not shutil.which("systemctl"):
         return None
     try:

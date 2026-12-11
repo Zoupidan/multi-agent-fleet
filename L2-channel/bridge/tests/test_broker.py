@@ -37,6 +37,19 @@ def test_401_is_typed_as_unauthorized(fake_transport):
         telegram.get_updates("t", 0)
 
 
+def test_404_from_a_bad_token_is_also_fatal(fake_transport):
+    """Observed by running poller.py with a placeholder token: 404 Not Found.
+
+    A malformed token does not answer 401; Telegram says the path does not exist.
+    Treating it as a generic 4xx would make the poller exit 5 ("unexpected") and
+    the watchdog would keep restarting instead of reporting a dead channel.
+    """
+    fake_transport["responses"] = [resp(False, error_code=404, description="Not Found")]
+    with pytest.raises(telegram.Unauthorized) as exc:
+        telegram.get_updates("t", 0)
+    assert exc.value.error_code == 404
+
+
 def test_409_is_webhook_conflict(fake_transport):
     fake_transport["responses"] = [resp(False, error_code=409,
                                         description="Conflict: can't use getUpdates")]

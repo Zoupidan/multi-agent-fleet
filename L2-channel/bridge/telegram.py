@@ -114,7 +114,10 @@ def call(token: str, method: str, params: dict | None = None, *,
         return data.get("result")
     code = int(data.get("error_code") or status or 0)
     description = str(data.get("description") or f"http {status}")
-    if code == 401 or code == 403:
+    if code in (401, 403, 404):
+        # 404 is what a malformed/truncated token returns ("Not Found"), not just
+        # 401. Observed by running poller.py with a placeholder token. All three
+        # mean the same thing operationally: the channel is dead, stop loudly.
         raise Unauthorized(code, description, method, data)
     if code == 429:
         raise RateLimited(code, description, method, data)
