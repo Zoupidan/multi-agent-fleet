@@ -1,0 +1,11 @@
+# Keep the shell and python scripts byte-exact across platforms.
+# A CRLF shebang is `bash: /usr/bin/env bash\r: No such file or directory`, which
+# looks like a missing runtime and sends people hunting the wrong bug.
+*.sh   text eol=lf
+*.py   text eol=lf
+*.service text eol=lf
+*.timer   text eol=lf
+*.md   text eol=lf
+*.txt  text eol=lf
+*.json text eol=lf
+*.example text eol=lf

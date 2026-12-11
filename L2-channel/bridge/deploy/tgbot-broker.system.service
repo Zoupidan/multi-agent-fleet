@@ -1,0 +1,35 @@
+[Unit]
+# Token broker. This is the only process besides the poller that ever touches
+# the token, and it accepts exactly one operation: send to its own chat_id.
+#
+# Install as root, same prerequisites as tgbot-poller.system.service.
+# The agent talks to it over __BRIDGE_DIR__/state/tgbot-broker.sock (0600,
+# owned by __FLEET_USER__). There is no op that takes a chat_id.
+Description=Telegram fleet token broker (unix socket)
+After=network-online.target
+
+[Service]
+Type=simple
+User=__FLEET_USER__
+Group=__FLEET_USER__
+WorkingDirectory=__BRIDGE_DIR__
+Environment=FLEET_BRIDGE_DIR=__BRIDGE_DIR__
+LoadCredential=telegram_token:/etc/fleet/telegram.token
+ExecStart=/usr/bin/python3 __BRIDGE_DIR__/broker.py
+Restart=always
+RestartSec=5
+
+RuntimeDirectory=fleet-broker
+RuntimeDirectoryMode=0700
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__BRIDGE_DIR__ /run/fleet-broker
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

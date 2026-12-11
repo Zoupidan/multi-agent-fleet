@@ -1,8 +1,25 @@
 config.env
 .token
+.token.*
 __pycache__/
-*.log
+*.pyc
+.pytest_cache/
+
+# runtime state
 inbox.jsonl
+quarantine.jsonl
+audit.jsonl
 sent.jsonl
+poller.log
+liveness.log
+broker.log
+*.log
+*.log.1
 offset.txt
+announced.txt
+poller.heartbeat
 replied_ids*.txt
+.reply-gate.lock
+.send.lock
+state/
+deploy/*.local

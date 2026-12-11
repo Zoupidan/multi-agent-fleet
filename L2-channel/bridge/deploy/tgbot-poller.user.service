@@ -1,0 +1,16 @@
+[Unit]
+Description=Telegram fleet bot long-poll listener
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__BRIDGE_DIR__
+Environment=FLEET_BRIDGE_DIR=__BRIDGE_DIR__
+ExecStart=/usr/bin/python3 __BRIDGE_DIR__/poller.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+# Fallback registration when the cell has no systemd (or systemd --user cannot
+# start). cron cannot do 30 seconds: its minimum interval is 1 minute, and that
+# is a documented limitation, not something to work around with a loop.
+#
+# Install with `crontab -e`, replacing __BRIDGE_DIR__:
+#
+#   * * * * *  cd __BRIDGE_DIR__ && /usr/bin/python3 liveness.py >> liveness.log 2>&1
+#   @reboot    cd __BRIDGE_DIR__ && bash install-service.sh --nohup
+#
+# The 5-second hook is NOT installed by cron. If the cell has no hook runtime,
+# the manager is woken by the group message path only when the agent polls; state
+# that limit in the docs instead of pretending 5 seconds exists.

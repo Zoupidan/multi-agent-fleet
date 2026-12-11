@@ -1,0 +1,9 @@
+[Unit]
+Description=Telegram fleet poller liveness check
+After=tgbot-poller.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=__BRIDGE_DIR__
+Environment=FLEET_BRIDGE_DIR=__BRIDGE_DIR__
+ExecStart=/usr/bin/python3 __BRIDGE_DIR__/liveness.py

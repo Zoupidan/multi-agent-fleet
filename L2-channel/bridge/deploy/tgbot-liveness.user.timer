@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the Telegram fleet liveness check every 30 seconds
+
+[Timer]
+# 30 s wall-clock slots; AccuracySec must be set or systemd coalesces to 1 min.
+OnCalendar=*:*:00/30
+AccuracySec=1s
+Unit=tgbot-liveness.service
+Persistent=false
+
+[Install]
+WantedBy=timers.target

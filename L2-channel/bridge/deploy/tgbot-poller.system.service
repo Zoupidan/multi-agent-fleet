@@ -1,0 +1,39 @@
+[Unit]
+# Hardened variant. Install as root:
+#   install -m 0400 -o root -g root telegram.token /etc/fleet/telegram.token
+#   cp tgbot-poller.system.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now tgbot-poller
+#
+# Replace __BRIDGE_DIR__ and __FLEET_USER__ before copying. The token never
+# appears in this file: it is handed over by PID 1 and read from
+# $CREDENTIALS_DIRECTORY.
+Description=Telegram fleet bot long-poll listener (hardened)
+After=network-online.target
+
+[Service]
+Type=simple
+User=__FLEET_USER__
+Group=__FLEET_USER__
+WorkingDirectory=__BRIDGE_DIR__
+Environment=FLEET_BRIDGE_DIR=__BRIDGE_DIR__
+
+# PID 1 reads the root-only source; the service gets a 0400 tmpfs copy.
+LoadCredential=telegram_token:/etc/fleet/telegram.token
+
+ExecStart=/usr/bin/python3 __BRIDGE_DIR__/poller.py
+Restart=always
+RestartSec=5
+
+# The agent's shell runs as root on this host; this service does not. That
+# difference is the B1 fix. Do not set User=root here.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__BRIDGE_DIR__
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
