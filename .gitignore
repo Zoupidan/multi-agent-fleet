@@ -1,0 +1,8 @@
+config.env
+.token
+__pycache__/
+*.log
+inbox.jsonl
+sent.jsonl
+offset.txt
+replied_ids*.txt

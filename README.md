@@ -1,6 +1,6 @@
 # multi-agent-fleet
 
-一套已经在真实生产环境跑了数周的**多 Agent 军团管理框架**，专为 Muse 设计：一个主人、一个经理 Agent、若干成员 Agent，通过 Telegram 群指挥，用 GitHub Projects 看板管任务，用文件系统做长期记忆。
+一套已经在真实生产环境跑了数周的**基于 Telegram bot 的多 Muse 账号管理框架**：设一个管理号，其余账号是成员，全部 bot 同在一个指挥群。你只需要和管理号说话、或在群里说话，就能管理全部账号——不用逐个打开窗口派活和审批。任务系统本身不做预设，用什么工具管任务由你和管理号商量。
 
 **总目标：最大限度减少对用户的打扰，同时把事办成。**
 
@@ -28,9 +28,9 @@ L0 设计原则      防呆、只增不覆盖、审批最小化
 - [quickstart/](quickstart/README.md) — 15 分钟装出一个被调教过的 Muse（L1+L2 最小闭环）
 - [L1-memory/](L1-memory/README.md) — 记忆调教层
 - [L2-channel/](L2-channel/telegram-bridge.md) — TG 通道层
-- L3 自动化层（整理中）
+- [L3-automation/](L3-automation/README.md) — 自动化层
 - [L4-board/](L4-board/fleet-management.md) — 任务看板层
-- L5 军团协作层（整理中）
+- [L5-fleet/](L5-fleet/README.md) — 军团协作层（管理号架构）
 
 ## 角色
 
@@ -44,4 +44,4 @@ L0 设计原则      防呆、只增不覆盖、审批最小化
 
 ## 状态
 
-私有孵化中，逐层对抗审查中。整理自真实运行系统，隐私信息已全部剥离。
+私有孵化中，逐层对抗审查中。整理自真实运行系统，隐私信息已全部剥离。L4 为一套参考实现，任务层不做预设，可整层不用。
