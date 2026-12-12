@@ -5,6 +5,17 @@
 
 不是官方 SDK，是你自己账号上的可复现实验装置。
 
+## 三个仓库，各管一段
+
+| 仓库 | 管什么 | 什么时候用 |
+|---|---|---|
+| [muse-onboard](https://github.com/Zoupidan/muse-onboard) | **进门**：拿 cookie。`login.py` 协议登录（邮箱→验证码→落盘）/ `--dump` / `--check` | 第一次跑、cookie 过期 |
+| **muse-proto**（本仓库） | **干活**：cookie → Noise WSS → 对话 / 设置 / 审批 / 实验台 | 进门之后的所有协议动作 |
+| [multi-agent-fleet](https://github.com/Zoupidan/multi-agent-fleet) | **地基 + 多智能体**：L1 记忆 / L2 通道 / L3 自动化 / L4 看板 / L5 舰队 | 要让 agent 少问、自己跑起来时 |
+
+本仓库 `.gitignore` 里的 `multi-agent-fleet/` 是**独立仓库嵌在工作目录里**，不是本仓库的东西；
+clone 本仓库不会带上它，要用就单独 clone。
+
 ---
 
 ## 30 秒版
