@@ -2,29 +2,53 @@
 
 一个 Agent 一个 bot，同在一个指挥群。桥只解决四件事：**收得准、醒得对、回得只一次、死得明白**。
 
-> 这份文档的前一版把"生产跑了数周"当成本仓的性质。那说的是另一台机器上的硬编码版经验，不是这份代码。本仓代码的验证状态见 [bridge/VERIFICATION.md](bridge/VERIFICATION.md)：有单元测试与模拟，**没有真机、真 Telegram、真 systemd 的实测**。
+> 这份文档的前一版把"生产跑了数周"当成本仓的性质。那说的是另一台机器上的硬编码版经验，不是这份代码。本仓代码的验证状态见 [bridge/VERIFICATION.md](bridge/VERIFICATION.md)：有单元测试与离线验收，**没有真机、真 Telegram、真 systemd 的实测**。
 
-## 收：长轮询 + 入口白名单
+## 一、收：长轮询 + 入口白名单
 
-- 每 Agent 一个 poller（长轮询 `getUpdates`），把消息追加到 `inbox.jsonl`。
-- **白名单在写盘前判**（`policy.py`），顺序固定：
-  1. `chat_id != CHAT_ID` → 丢弃，不进任何文件；
-  2. 私聊 → 丢弃（私聊不是指挥通道）；
-  3. `from_id` 缺失（频道帖子、服务消息）→ 丢弃；
-  4. `from_id` 是 `GroupAnonymousBot` → 丢弃（无法归因）；
-  5. `from_id ∈ ALLOW_SENDERS`（主人 + 各 bot 数字 id）→ 进 `inbox.jsonl`；
-  6. 其余 → 进 `quarantine.jsonl` 并审计，**不唤醒、不喂给 agent**。
+每 Agent 一个 poller（`poller.py`，长轮询 `getUpdates`，`timeout=50`），按 `policy.py` 分类后才决定落哪个文件。
+
+判定顺序固定，命中即停：
+
+| 顺序 | 条件 | 结果 | 落盘位置 |
+|---|---|---|---|
+| 1 | 缺 `chat_id` | 丢弃 | 只进 `audit.jsonl`（`kind=drop`） |
+| 2 | `chat_id != CHAT_ID` | 丢弃 | 只进 `audit.jsonl`（`reason=not_command_chat`） |
+| 3 | 私聊（`chat.type=private`） | 丢弃 | 只进 `audit.jsonl`（`private_chat`） |
+| 4 | `POLICY_REQUIRE_GROUP=1` 且非 group/supergroup | 丢弃 | 只进 `audit.jsonl` |
+| 5 | 缺 `from_id`（频道帖、服务消息） | 丢弃 | 只进 `audit.jsonl`（`no_from_id`） |
+| 6 | `from_id = 1087968824`（GroupAnonymousBot） | 丢弃 | 只进 `audit.jsonl`（`anonymous_admin`） |
+| 7 | `from_id ∈ ALLOW_SENDERS` | 接收 | `inbox.jsonl` |
+| 8 | 其余（含未列入的 bot） | 隔离 | `quarantine.jsonl` + `audit.jsonl` |
+
 - 空白名单 = 拒绝启动，不是"放行所有人"。`CHAT_ID` 必须手填，**本仓没有自动探测**（承诺过的那版从未实现，照它做会把指挥通道绑给第一个私聊者）。
-- 边界：`ALLOW_SENDERS` 只由主人改；用户名只给人看，不作主键。
+- `ALLOW_SENDERS` 是代码真正查的名单；`OWNER_ID` 与 `ALLOW_BOT_IDS` 会被并进它。用户名只给人看，不作主键——写进名单会直接 `ConfigError`。
+- 边界：`ALLOW_SENDERS` 只由主人改。
 
-## 醒：水位线只在唤醒成功后推进
+### 隔离与审计：两个文件，两种用途
 
-- 钩子每 5 秒跑 `inbox_batch.py collect`，**只看不推进**；`wake` 返回成功后才 `commit`。
+| 文件 | 谁写 | 有没有上限 | agent 会不会读到 |
+|---|---|---|---|
+| `quarantine.jsonl` | `poller.py`（`quarantine()`） | 有：每轮保留最后 `QUARANTINE_MAX_LINES`（默认 2000）行，重写为 0600 | **不会。** 没有任何代码路径把它喂给 agent |
+| `audit.jsonl` | `poller.py`、`reply_gate.py` | 无上限，只追加 | 不自动读；查事故时人读 |
+
+`quarantine` 的操作含义，只有这一条：**它是"为什么什么都没发生"的答案，不是队列。**
+
+- 它不被读取、不被重放、不被唤醒；一条消息进了 `quarantine.jsonl` 就等于到此为止。
+- 它是有界的（默认 2000 行，按行滚动覆盖最旧的），所以不能当存档用，也不能当"以后补处理"的缓冲区。
+- `audit.jsonl` 无界，因为审计要能追溯；它记录 `kind` 为 `drop` / `quarantine` / `claim` / `settle_sent` / `settle_released` 的行，每条带 `reason`、`update_id`、`chat_id`、`from_id`、`from_is_bot`。
+
+排查顺序固定：先看 `audit.jsonl` 有没有这条 `update_id`——没有就是 poller 没收到（网络/offset）；有 `drop` 是策略挡的（对照上表）；有 `quarantine` 是发送者不在名单里；两者都没有但 `inbox.jsonl` 也没多，是水位线或钩子的问题。
+
+## 二、醒：水位线只在唤醒成功后推进
+
+- 钩子（`tgbot-inbox.sh`，5 秒一跳）跑 `inbox_batch.py collect`，**只看不推进**；`wake` 返回成功后才 `commit`。
 - wake 失败 → 水位线不动，下一 tick 重收同一批。这是 2026-11-26 漏 23 条的同型问题，已按顺序修掉。
-- 一批超过 `MAX_WAKE_BATCH` 时**显式报错**：`truncated:true` + `remaining:N`，不再 `[-20:]` 静默截断。
+- 一批超过 `MAX_WAKE_BATCH`（默认 20）时 `collect` 退出码 3，payload 带 `truncated:true`、`remaining:N`、`omitted:N`。加 `--allow-partial` 才发这一批，此时 `max_update_id` 只等于**这一批已交付消息**的最大 id，剩下的下一轮原样再来，不丢不重。
+- `commit` 会核对 `max_update_id` 与 `messages[].update_id` 的最大值；不一致（手改过或写了一半）退出码 2，拒绝推进水位线。
 - 钩子运行时（`$HATCH_HOOK_RUNTIME` 的 `wake/log/silent`）是否内部 eval，**不在本仓，未验证**。因此本仓不把消息文本放进命令行，payload 一律是路径 + JSON。
 
-## 回：防重门是状态机，不是一行 claim
+## 三、回：防重门是状态机，不是一行 claim
 
 ```
      (无) --claim--> pending(ts) --发送成功--> sent
@@ -32,34 +56,37 @@
                        --超过 TTL-->        可重新认领
 ```
 
-- `reply_gate.py` 三个动作：`claim` / `settle` / `gc`；键是 `<chat_id>:<message_id>`，跨群不撞号。
-- **发送成功才落 `sent`**；传输异常（结果未知）留 `pending`，由 TTL 回收，**不自动重发**——重发就是 2026-12-04 一条确认落五次的成因。
-- 查重与追加在同一把锁里，发送串行化（`send.py` 的 `.send.lock`），两进程不会同时通过。
+- `reply_gate.py` 三个子命令：`claim` / `settle` / `gc`；键是 `<chat_id>:<message_id>`，跨群不撞号。状态落在 `replied_ids.txt`，一行四段（`key<TAB>state<TAB>ts<TAB>meta`），撕裂的末行忽略，无法解析的状态按 `sent` 处理（安全方向）。
+- **发送成功才落 `sent`**；传输异常（结果未知）留 `pending`，由 `CLAIM_TTL_SECONDS`（默认 900）回收，**不自动重发**——重发就是 2026-12-04 一条确认落五次的成因。
+- 查重与写状态在同一把锁里（`.reply-gate.lock`），发送串行化（`.send.lock`），两进程不会同时通过。
 - 兼容旧调用：`reply_gate.py <mid> [chat]` 等同 `claim`。
+- `send.py` 退出码：0 已发（stdout 是 message_id）、1 被门或 API 拒、2 用法/配置错、3 结果未知（可能已发出，**不要重发**）。
 
-## 死得明白：活性判据是心跳，不是 `pgrep`
+## 四、死得明白：活性判据是心跳，不是 `pgrep`
 
-- `poller.py` 每轮成功轮询后写 `poller.heartbeat`（含 offset 与 pid）。
-- `liveness.py` 判三条：心跳新鲜度、`offset.txt` 可解析且不回退、进程是否存在（只用于解释，不单独作证据）。
-- 401 → poller **主动退出**（码 3），看门狗识别为"授权故障"，**不盲目重启**，唤醒一次并带诊断；不再有 511 次无意义重启那种噪音。
-- 429 → 精确睡 `parameters.retry_after`；409 → 调一次 `deleteWebhook`；只有传输层错误才指数退避。
+- `poller.py` 每轮成功轮询后写 `poller.heartbeat`（含 `ts`、`offset`、`last_update_id`、`pid`）。
+- `liveness.py` 判三条：心跳新鲜度（`--max-age`，默认 180 秒）、`offset.txt` 可解析且不回退、进程是否存在（只用于解释，不单独作证据）。
+- 退出码即结论：0 健康或已自愈；4 = 授权故障（poller 退出码 3/4/5），**不重启**，唤醒一次并说明 token/webhook；5 = 重启失败且停机超过 `--escalate-after`（默认 3600 秒）。
+- 401/403/404 → poller **主动退出**（码 3）并写 `state/poller.exit.json` 死亡证明。404 是畸形 token 的真实返回，与 401 同类；不再有 511 次无意义重启那种噪音。
+- 429 → 精确睡 `parameters.retry_after`；409 → 调一次 `deleteWebhook`，再来一次 409 就以码 4 退出；只有传输层错误才指数退避（2 秒起，封顶 60 秒）。
 - 重启与自愈**不向主人汇报**；只有"一小时拉不起来"或"token 死了"才唤醒。
 
-## 通道与凭据
+## 五、通道与凭据
 
-- `send.py` 优先走 `broker.py`（unix socket）；broker 只接受发往它自己配置的 `chat_id`，**没有接受 chat_id 参数的 op**——注入拿到 socket 也改不了投递目标。
-- token 三档来源：`$CREDENTIALS_DIRECTORY`（`LoadCredential=`）→ `$TG_TOKEN`（仅测试/一次性 CLI）→ `TOKEN_FILE`（0600）。
-- **诚实边界**：同 uid 下 0600 不是边界，`root` 甚至能读 credentials tmpfs。真边界只有一种——服务以 `User=fleetbot` / `DynamicUser=yes` 跑、token 源是 `root:root 0400`，见 `deploy/tgbot-poller.system.service`。`doctor.py` 会把当前属于哪一种打出来，不允许文档再写"0600 即安全"。
+- `send.py` 与 `react.py` 优先走 `broker.py`（unix socket）。broker 只接受发往它自己配置的 `chat_id` 的操作，**没有接受 chat_id 参数的 op**——`send` 与 `react` 见到 `chat_id` 键一律回 `chat_id_is_not_negotiable`，注入拿到 socket 也改不了投递目标。
+- socket 不存在 → `send.py`/`react.py` 退回自己读 token，且 `react.py` 会往 stderr 打一行说明。socket 存在但不应答 → 视为坏 broker，**拒绝退回**（否则正好在配置错的时候把 token 交给第二个进程）。
+- token 三档来源，先命中先用：`$CREDENTIALS_DIRECTORY/telegram_token`（`LoadCredential=`）→ `$TG_TOKEN`（仅测试/一次性 CLI）→ `TOKEN_FILE`（默认 `./.token`，0600）。
+- **诚实边界**：同 uid 下 0600 不是边界，`root` 甚至能读 credentials tmpfs。真边界只有一种——服务以 `User=fleetbot` / `DynamicUser=yes` 跑、token 源是 `root:root 0400`，见 `deploy/tgbot-poller.system.service`。`doctor.py` 会把当前属于哪一种打出来（`boundary=none|credential|unprivileged`），不允许文档再写"0600 即安全"。
 
-## 安装与卸载
+## 六、安装与卸载
 
-- `install-service.sh`：优先 `systemd --user`（不写 `/etc`，2026-11-26 证明 `/etc` 会没），无 systemd 退 `nohup`，启动后**验一次心跳**才返回 0。
-- 30 秒看门狗用 `systemd --user` timer（`OnCalendar=*:*:00/30` + `AccuracySec=1s`）；没有 systemd 时 cron 最小间隔是 1 分钟，这是平台事实，不假装 30 秒。
-- 注册文件在 `deploy/`：user 两件、system 两件（加固版）、cron 兜底一份。仓内现在有"怎么装"的记录，不再是承诺。
-- 卸载：停 timer/service、删 `~/.config/systemd/user/tgbot-*`、删 `state/` 与 `*.jsonl`。token 由主人保管。
+- `bash install-service.sh`：优先 `systemd --user`（不写 `/etc`，2026-11-26 证明 `/etc` 会没），无 systemd 退 `nohup`，启动后**验一次心跳**（20 秒内）才返回 0。
+- 30 秒看门狗用 `systemd --user` timer（`OnCalendar=*:*:00/30` + `AccuracySec=1s`）；没有 systemd 时 cron 最小间隔是 1 分钟，这是平台事实，不假装 30 秒。兜底注册见 `deploy/cron.fallback.txt`。
+- 注册文件在 `deploy/`：user 两件、system 两件（加固版 + broker）、cron 兜底一份。
+- 卸载：停 timer/service、删 `~/.config/systemd/user/tgbot-*`、删 `state/` 与 `*.jsonl`。token 由主人保管，卸载不碰它。
 
-## 平台事实（2025 之后，别用旧口径）
+## 七、平台事实（2025 之后，别用旧口径）
 
 - **Bot API 9.2（2025-08-15）** 才允许 bot 在**私聊**里接收其他 bot 的消息，且接收方要在 BotFather 开启 Bot-to-Bot Communication。
-- **群里看见其他 bot 的非 @ 消息，官方 FAQ 仍写不支持。** 生产那 233 条是同群 + 全管理员 + 隐私关闭的**配置结果**，不是平台保证。换环境必须两 bot 互发实测一次；不过就别装。
+- **群里看见其他 bot 的非 @ 消息，官方 FAQ 仍写不支持。** 那 233 条是同群 + 全管理员 + 隐私关闭的**配置结果**，不是平台保证。换环境必须两 bot 互发实测一次；不过就别装。
 - 隐私模式：BotFather 关闭，或 bot 设为群管理员，才收得到非 @ 的用户消息。

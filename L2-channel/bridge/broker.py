@@ -31,9 +31,16 @@ AF_UNIX stream, one JSON object per line.
     -> {"op": "send", "text": "...", "reply_to": 41}
     <- {"ok": true, "message_id": 99}
     <- {"ok": false, "error": "rate_limited", "retry_after": 5}
+    -> {"op": "react", "message_id": 99, "emoji": "\ud83d\udc4d"}
+    <- {"ok": true, "message_id": 99}
 
 There is deliberately no `op` that accepts a chat_id. The broker sends to its own
 configured chat or refuses; that is the whole point of the choke point.
+
+`react` exists because the choke point was a lie for reactions: `react.py` used to
+read the token itself and post `setMessageReaction` directly, so the token lived in
+two processes. Anything that needs the token has to come through here, or the claim
+"only the broker holds the token" is false again.
 """
 from __future__ import annotations
 
@@ -54,6 +61,11 @@ MAX_LINE = 64 * 1024
 DEFAULT_SOCKET_NAME = "tgbot-broker.sock"
 RATE_WINDOW = 60
 RATE_MAX_SENDS = 30
+
+# Telegram counts a reaction as one emoji from a fixed set. A long string here is
+# not a reaction, it is a caller bug (or an attempt to smuggle a payload through
+# the field), so it is refused before any request is built.
+MAX_EMOJI_CHARS = 8
 
 
 def default_socket_path() -> str:
@@ -89,11 +101,29 @@ class Broker:
             log(f"token loaded, boundary={config.describe_boundary()}")
         return self._token
 
+    # -- local rate window ---------------------------------------------
+    def _take_send_slot(self) -> dict | None:
+        """Charge one call against the shared window, or return the refusal.
+
+        Shared on purpose: a reaction is an API call like any other, so if the
+        window were per-op a caller could double the request rate by alternating
+        send and react. The counter is `_sends` for that historical reason.
+        """
+        now = time.time()
+        with self._lock:
+            self._sends = [t for t in self._sends if now - t < RATE_WINDOW]
+            if len(self._sends) >= RATE_MAX_SENDS:
+                return {"ok": False, "error": "rate_limited", "retry_after": RATE_WINDOW}
+            self._sends.append(now)
+        return None
+
     # -- request handling ----------------------------------------------
     def handle_request(self, req: dict, chat_id: int) -> dict:
         op = req.get("op")
         if op == "ping":
             return {"ok": True, "chat_id": chat_id, "pid": os.getpid()}
+        if op == "react":
+            return self._handle_react(req, chat_id)
         if op != "send":
             return {"ok": False, "error": "unknown_op"}
         if "chat_id" in req:
@@ -107,12 +137,9 @@ class Broker:
         if reply_to is not None and not isinstance(reply_to, int):
             return {"ok": False, "error": "reply_to_must_be_int"}
 
-        now = time.time()
-        with self._lock:
-            self._sends = [t for t in self._sends if now - t < RATE_WINDOW]
-            if len(self._sends) >= RATE_MAX_SENDS:
-                return {"ok": False, "error": "rate_limited", "retry_after": RATE_WINDOW}
-            self._sends.append(now)
+        refused = self._take_send_slot()
+        if refused is not None:
+            return refused
 
         try:
             result = telegram.send_message(self.token(), chat_id, text, reply_to)
@@ -130,6 +157,46 @@ class Broker:
         mid = result.get("message_id") if isinstance(result, dict) else None
         log(f"sent chat={chat_id} mid={mid} reply_to={reply_to} len={len(text)}")
         return {"ok": True, "message_id": mid}
+
+    def _handle_react(self, req: dict, chat_id: int) -> dict:
+        """Reaction variant of `send`: same chat_id refusal, same error shapes.
+
+        The chat_id is the one the broker was started with, never the caller's,
+        so a reaction cannot be aimed at another chat either.
+        """
+        if "chat_id" in req:
+            return {"ok": False, "error": "chat_id_is_not_negotiable"}
+        message_id = req.get("message_id")
+        # bool is an int subclass; True must not become message_id 1.
+        if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
+            return {"ok": False, "error": "bad_message_id",
+                    "detail": "message_id must be an int > 0"}
+        emoji = req.get("emoji")
+        if not isinstance(emoji, str) or not emoji.strip():
+            return {"ok": False, "error": "empty_emoji"}
+        if len(emoji) > MAX_EMOJI_CHARS:
+            return {"ok": False, "error": "emoji_too_long", "limit": MAX_EMOJI_CHARS}
+
+        refused = self._take_send_slot()
+        if refused is not None:
+            return refused
+
+        try:
+            telegram.set_reaction(self.token(), chat_id, message_id, emoji)
+        except ApiError as exc:
+            # Same shape as the send path, because react.py branches on it.
+            log(f"react api_error mid={message_id} {exc.error_code} {exc.description}")
+            out = {"ok": False, "error": "api_error", "error_code": exc.error_code,
+                   "description": exc.description}
+            if exc.retry_after is not None:
+                out["retry_after"] = exc.retry_after
+            return out
+        except Transient as exc:
+            log(f"react unknown outcome mid={message_id}: {exc!r}")
+            return {"ok": False, "error": "unknown_maybe_sent", "description": str(exc)}
+
+        log(f"react chat={chat_id} mid={message_id} emoji={emoji!r}")
+        return {"ok": True, "message_id": message_id}
 
     # -- serving --------------------------------------------------------
     def _serve_client(self, conn: socket.socket, chat_id: int) -> None:
@@ -238,6 +305,15 @@ def send(text: str, reply_to: int | None = None, socket_path: str | None = None)
     if not resp.get("ok"):
         raise BrokerError(resp)
     return resp.get("message_id")
+
+
+def react(message_id: int, emoji: str, socket_path: str | None = None) -> dict:
+    """Ask the broker to react. Raises BrokerError with the payload on refusal."""
+    path = socket_path or default_socket_path()
+    resp = call(path, {"op": "react", "message_id": message_id, "emoji": emoji})
+    if not resp.get("ok"):
+        raise BrokerError(resp)
+    return resp
 
 
 def available(socket_path: str | None = None) -> bool:

@@ -29,16 +29,39 @@ set -uo pipefail
 BRIDGE_DIR="${FLEET_BRIDGE_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 PY="${FLEET_PYTHON:-python3}"
 MODE="auto"
+ACTION="install"
+DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --user) MODE="user" ;;
     --nohup) MODE="nohup" ;;
+    --dry-run) DRY_RUN=1 ;;
+    --reinstall) ACTION="install" ;;
+    uninstall|--uninstall) ACTION="uninstall" ;;
+    -h|--help)
+      cat <<'USAGE'
+usage: install-service.sh [--user|--nohup] [--dry-run] [uninstall]
+
+  (no args)     detect systemd --user, fall back to nohup, verify a heartbeat
+  --user        force the systemd --user units
+  --nohup       force the nohup fallback (no systemd at all)
+  --dry-run     print the unit files that would be written; write and start nothing
+  uninstall     stop and disable the timer and service, remove the user units and
+                state/. Never touches the token, config.env, inbox or sent.jsonl.
+USAGE
+      exit 0 ;;
   esac
 done
 
 log() { printf '%s\n' "$*"; }
 
-if [ ! -f "$BRIDGE_DIR/poller.py" ]; then
+if ! command -v "$PY" >/dev/null 2>&1; then
+  log "install: python3 not found (looked for '$PY'). Set FLEET_PYTHON=/path/to/python3"
+  exit 2
+fi
+
+if [ "$ACTION" = "install" ] && [ ! -f "$BRIDGE_DIR/poller.py" ]; then
+  # Uninstall must work from a half-deleted directory; only installing needs the code.
   log "install: $BRIDGE_DIR/poller.py not found"
   exit 2
 fi
@@ -70,10 +93,8 @@ have_systemd_user() {
   systemctl --user show-environment >/dev/null 2>&1
 }
 
-install_user_units() {
-  local unit_dir="$HOME/.config/systemd/user"
-  mkdir -p "$unit_dir"
-  cat > "$unit_dir/tgbot-poller.service" <<EOF
+poller_unit() {
+  cat <<EOF
 [Unit]
 Description=Telegram fleet bot long-poll listener
 After=network-online.target
@@ -82,7 +103,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory=$BRIDGE_DIR
 Environment=FLEET_BRIDGE_DIR=$BRIDGE_DIR
-ExecStart=$(command -v "$PY" || echo /usr/bin/python3) $BRIDGE_DIR/poller.py
+ExecStart="$(command -v "$PY" || echo /usr/bin/python3)" "$BRIDGE_DIR/poller.py"
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes
@@ -94,8 +115,10 @@ PrivateTmp=yes
 [Install]
 WantedBy=default.target
 EOF
+}
 
-  cat > "$unit_dir/tgbot-liveness.service" <<EOF
+liveness_unit() {
+  cat <<EOF
 [Unit]
 Description=Telegram fleet poller liveness check
 After=tgbot-poller.service
@@ -104,10 +127,12 @@ After=tgbot-poller.service
 Type=oneshot
 WorkingDirectory=$BRIDGE_DIR
 Environment=FLEET_BRIDGE_DIR=$BRIDGE_DIR
-ExecStart=$(command -v "$PY" || echo /usr/bin/python3) $BRIDGE_DIR/liveness.py
+ExecStart="$(command -v "$PY" || echo /usr/bin/python3)" "$BRIDGE_DIR/liveness.py"
 EOF
+}
 
-  cat > "$unit_dir/tgbot-liveness.timer" <<'EOF'
+timer_unit() {
+  cat <<'EOF'
 [Unit]
 Description=Run the Telegram fleet liveness check every 30 seconds
 
@@ -120,6 +145,59 @@ Persistent=false
 [Install]
 WantedBy=timers.target
 EOF
+}
+
+dry_run() {
+  local unit_dir="$HOME/.config/systemd/user"
+  log "--- dry run: nothing will be written or started ---"
+  log "would write $unit_dir/tgbot-poller.service:"
+  poller_unit
+  log ""
+  log "would write $unit_dir/tgbot-liveness.service:"
+  liveness_unit
+  log ""
+  log "would write $unit_dir/tgbot-liveness.timer:"
+  timer_unit
+  log ""
+  if have_systemd_user; then
+    log "would run: systemctl --user daemon-reload; enable --now tgbot-poller.service; enable --now tgbot-liveness.timer"
+    log "would run: loginctl enable-linger $(id -un)"
+  else
+    log "no working systemd --user here; a real install would use: nohup $PY $BRIDGE_DIR/poller.py"
+    log "and would write state/poller.pid, after checking python ($PY) exists"
+  fi
+  return 0
+}
+
+uninstall() {
+  local unit_dir="$HOME/.config/systemd/user"
+  local pidfile="$BRIDGE_DIR/state/poller.pid"
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now tgbot-liveness.timer 2>/dev/null || true
+    systemctl --user disable --now tgbot-poller.service 2>/dev/null || true
+    systemctl --user daemon-reload 2>/dev/null || true
+  fi
+  rm -f "$unit_dir/tgbot-poller.service" \
+        "$unit_dir/tgbot-liveness.service" \
+        "$unit_dir/tgbot-liveness.timer"
+  if [ -f "$pidfile" ]; then
+    local pid
+    pid=$(cat "$pidfile" 2>/dev/null || echo "")
+    case "$pid" in ''|*[!0-9]*) : ;; *) kill "$pid" 2>/dev/null || true ;; esac
+  fi
+  rm -rf "$BRIDGE_DIR/state"
+  log "uninstall: stopped and removed the user units and state/"
+  log "uninstall: kept config.env, .token, inbox.jsonl, sent.jsonl, *log (audit trail)"
+  log "uninstall: the token is yours; rotate it in BotFather if this host is retired"
+  return 0
+}
+
+install_user_units() {
+  local unit_dir="$HOME/.config/systemd/user"
+  mkdir -p "$unit_dir"
+  poller_unit > "$unit_dir/tgbot-poller.service"
+  liveness_unit > "$unit_dir/tgbot-liveness.service"
+  timer_unit > "$unit_dir/tgbot-liveness.timer"
 
   systemctl --user daemon-reload || return 1
   systemctl --user enable --now tgbot-poller.service || return 1
@@ -165,6 +243,18 @@ verify() {
   done
   return 1
 }
+
+case "$ACTION" in
+  uninstall)
+    uninstall
+    exit 0
+    ;;
+esac
+
+if [ "$DRY_RUN" = "1" ]; then
+  dry_run
+  exit 0
+fi
 
 case "$MODE" in
   user)

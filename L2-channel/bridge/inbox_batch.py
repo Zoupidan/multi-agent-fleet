@@ -26,6 +26,13 @@ Backlog larger than MAX_WAKE_BATCH is now an explicit, visible condition:
 `truncated: true` plus `remaining: N` so the agent knows it is mid-backlog
 instead of believing it saw everything.
 
+`max_update_id` is the highest id among the messages in this payload, i.e. the
+watermark *after* this batch -- never the highest id in the inbox. `omitted` is
+the number of fresh rows left for the next batch and is the same number as
+`remaining` (0 when not truncated); both exist so callers can read either name.
+commit refuses any batch whose `max_update_id` is not the max id in its own
+`messages`, so a hand-edited or torn batch cannot jump the watermark.
+
 Usage
 -----
     python3 inbox_batch.py collect --out batch.json --max 20
@@ -60,43 +67,59 @@ def save_watermark(value: int) -> None:
 
 
 def collect(batch_path: str, cap: int, allow_partial: bool, dry: bool) -> int:
+    # cap=0 would mean "deliver nothing and still commit", which loses the batch;
+    # a nonsensical --max must not become a crash or a silent no-op.
+    cap = max(1, int(cap))
     watermark = load_watermark()
     rows = statefile.read_jsonl(config.INBOX)
     fresh = [r for r in rows if _int(r.get("update_id")) > watermark]
     fresh.sort(key=lambda r: _int(r.get("update_id")))
 
-    payload = {
-        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "watermark": watermark,
-        "eligible_count": len(fresh),
-        "max_update_id": max((_int(r.get("update_id")) for r in fresh), default=watermark),
-        "truncated": False,
-        "remaining": 0,
-    }
-
     if not fresh:
-        payload["hint"] = "idle"
+        payload = {
+            "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "watermark": watermark,
+            "eligible_count": 0,
+            # Nothing delivered, so the watermark must stay exactly where it is.
+            "max_update_id": watermark,
+            "truncated": False,
+            "remaining": 0,
+            "omitted": 0,
+            "hint": "idle",
+        }
         _write(batch_path, payload, dry)
         print(json.dumps(payload, ensure_ascii=False))
         return 0
 
-    if len(fresh) > cap:
-        payload["truncated"] = True
-        payload["remaining"] = len(fresh) - cap
-        if not allow_partial:
-            # Visible failure, not a silent slice. The batch is still written so
-            # the caller can decide; the exit code says "read the field".
-            payload["messages"] = fresh[:cap]
-            payload["error"] = (
-                f"backlog {len(fresh)} exceeds MAX_WAKE_BATCH={cap}; "
-                "re-run with --allow-partial or raise the cap"
-            )
-            _write(batch_path, payload, dry)
-            print(json.dumps(payload, ensure_ascii=False))
-            return 3
-        payload["messages"] = fresh[:cap]
-    else:
-        payload["messages"] = fresh
+    truncated = len(fresh) > cap
+    # The cap decides what is delivered; the watermark follows the delivery, not
+    # the backlog. Taking max() over `fresh` here is what silently dropped rows
+    # past the cap: the watermark jumped over messages nobody ever saw.
+    delivered = fresh[:cap] if truncated else fresh
+    omitted = len(fresh) - len(delivered)
+
+    payload = {
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "watermark": watermark,
+        "eligible_count": len(fresh),
+        "max_update_id": max(_int(r.get("update_id")) for r in delivered),
+        "truncated": truncated,
+        "remaining": omitted,
+        "omitted": omitted,
+        "messages": delivered,
+    }
+
+    if truncated and not allow_partial:
+        # Visible failure, not a silent slice. The batch is still written so the
+        # caller can decide; the exit code says "read the field". Committing it
+        # is safe because max_update_id only covers the delivered rows.
+        payload["error"] = (
+            f"backlog {len(fresh)} exceeds MAX_WAKE_BATCH={cap}; "
+            "re-run with --allow-partial or raise the cap"
+        )
+        _write(batch_path, payload, dry)
+        print(json.dumps(payload, ensure_ascii=False))
+        return 3
 
     payload["hint"] = "wake"
     _write(batch_path, payload, dry)
@@ -118,6 +141,23 @@ def commit(batch_path: str, dry: bool) -> int:
     max_id = _int(payload.get("max_update_id"))
     if max_id <= 0:
         print(json.dumps({"ok": False, "error": "batch has no max_update_id"}, ensure_ascii=False))
+        return 2
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        print(json.dumps({"ok": False, "error": "batch has no messages to commit"}, ensure_ascii=False))
+        return 2
+    # The watermark is derived from the delivered rows; if the file disagrees,
+    # someone edited or half-wrote it and committing would jump the watermark
+    # over undelivered messages. Refuse instead of guessing.
+    delivered_max = max(_int(m.get("update_id")) for m in messages if isinstance(m, dict))
+    if delivered_max != max_id:
+        print(json.dumps({
+            "ok": False,
+            "error": (
+                f"batch watermark mismatch: max_update_id={max_id} but messages "
+                f"end at {delivered_max}; refusing to advance"
+            ),
+        }, ensure_ascii=False))
         return 2
     if not dry:
         save_watermark(max_id)

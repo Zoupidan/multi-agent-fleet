@@ -1,21 +1,21 @@
 # multi-agent-fleet
 
-一套**把 N 个 Muse 账号收口到一个管理号**的通道与规矩包。你只和管理号说话、或在指挥群里说话。
+一套把 N 个 Muse 账号收口到一个管理号的通道与规矩包。你只和管理号说话、或在指挥群里说话。
 
-**衡量标准只有一条：你被打扰的次数有没有下降**（审批弹窗、请示、重复提问、已结案重提）。任何设计只要让你多点一次，就是错的。
+衡量标准只有一条：你被打扰的次数有没有下降（审批弹窗、请示、重复提问、已结案重提）。任何设计只要让你多点一次，就是错的。
 
 ## 成熟度（照实写）
 
 | 层 | 状态 | 证据 |
 |---|---|---|
-| L0 原则 | 文档 | — |
-| L1 记忆调教 | **可装**（主人亲手粘贴） | 验收 V0–V6 已就位；三块齐 |
-| L2 通道 | **代码齐、测试过、未上真机** | `pytest` 61 passed / 2 skipped；真 Telegram / systemd / flock 未实测，见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
-| L3 自动化 | 文档 | — |
-| L4 看板 | **已砍** | 与"不做任务系统"冲突，留事故复盘价值 |
+| L0 原则 | 文档 | 无代码 |
+| L1 记忆调教 | 可装，主人亲手粘贴 | 三块 + [INSTALL.md](L1-memory/INSTALL.md)；卸载与"标记块过夜还在"未验证 |
+| L2 通道 | 代码齐，离线测试通过，未上真机 | `pytest` 全绿 + `acceptance.py` 六项离线证明；真 Telegram / 真 systemd / POSIX `flock` 无证据，见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
+| L3 自动化 | 文档 | 无代码 |
+| L4 看板 | 已砍 | 只留事故复盘 |
 | L5 军团 | 文档 | 入伙按"每号主人装一次"改写 |
 
-> 上一版 README 写"已经在真实生产环境跑了数周"。那句话描述的是**另一台机器上的硬编码版经验**，不是这份代码。本仓是脱敏 + 配置化改写，**从未在生产跑过**。这句话不再出现。
+一句话：**这份代码在离线环境下被证明过，没有被线上环境证明过。** 上一版 README 写"已经在真实生产环境跑了数周"，那说的是另一台机器上的硬编码版经验，不是本仓代码；本仓是脱敏 + 配置化改写，从未在生产跑过。
 
 ## 分层
 
@@ -33,7 +33,7 @@ L1 记忆调教层    站立文件、规矩包：让 Agent 不再请示、不再
 L0 设计原则      防呆、只增不覆盖、审批最小化
 ```
 
-- [quickstart/](quickstart/README.md) — 25 分钟装到"群里能派活"，每步可 `ls` 验
+- [quickstart/](quickstart/README.md) — 从 clone 到桥跑起来，命令按顺序可复制
 - [L1-memory/](L1-memory/README.md) — 记忆调教层
 - [L2-channel/](L2-channel/telegram-bridge.md) — 通道层（含 [验证状态](L2-channel/bridge/VERIFICATION.md) 与 [部署模板](L2-channel/bridge/deploy/README.md)）
 - [L3-automation/](L3-automation/README.md) — 自动化层

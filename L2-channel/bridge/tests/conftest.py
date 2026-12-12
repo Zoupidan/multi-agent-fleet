@@ -32,6 +32,7 @@ def bridge(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(config, "WATERMARK_FILE", str(tmp_path / "announced.txt"))
     monkeypatch.setattr(config, "HEARTBEAT_FILE", str(tmp_path / "poller.heartbeat"))
+    monkeypatch.setattr(config, "TOKEN_FILE", str(tmp_path / ".token"))
     monkeypatch.setattr(config, "CHAT_ID", -1006000000000)
     monkeypatch.setattr(config, "CLAIM_TTL_SECONDS", 900)
     monkeypatch.setattr(config, "MAX_WAKE_BATCH", 20)
