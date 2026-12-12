@@ -21,21 +21,33 @@ cp "$D/USER.md"   "$D/USER.md.bak.$(date +%F)"
 
 ## 2. 粘什么、粘到哪（3 分钟）
 
-先 `cd` 到本仓库的 `L1-memory/` 目录，以下命令都在这里执行。三个块分别对应三个文件，**整块复制、粘贴到对应文件的末尾**：
+先 `cd` 到本仓库的 `L1-memory/` 目录，以下命令都在这里执行。**三个必装、两个建议**，都是整块复制、粘到对应文件末尾：
 
-| 块文件 | 粘到 | 管什么 |
-|---|---|---|
-| `blocks/SOUL.block.md` | `SOUL.md` 末尾 | 操作姿态：怎么干活、什么时候才打断 |
-| `blocks/MEMORY.block.md` | `MEMORY.md` 末尾 | 规矩与纪律：长期规矩、刹车、身份预授权、交付与记忆纪律 |
-| `blocks/USER.block.md` | `USER.md` 末尾 | 入伙必填、画像访谈占位、结案清单 |
+| 块文件 | 粘到 | 管什么 | 必装 |
+|---|---|---|---|
+| `blocks/SOUL.block.md` | `SOUL.md` 末尾 | 工作姿态：结论先行、不写小作文 | 是 |
+| `blocks/MEMORY.block.md` | `MEMORY.md` 末尾 | 偏好 + 边界（边界照平台规则，不改） | 是 |
+| `blocks/USER.block.md` | `USER.md` 末尾 | 入伙必填、画像访谈、结案清单 | 是 |
+| `blocks/AGENTS.block.md` | `AGENTS.md` 末尾 | 本机约定：shell 写被拦、cron 1 分钟、钩子要先 enable | 建议 |
+| `blocks/PROACTIVE.block.md` | `PROACTIVE_PREFERENCES.md` 末尾 | 只报异常、静默时段、汇报格式 | 建议 |
+
+> **2026-12-12 实测修正（必读）**：旧版块里写过“打断只有三种”“其余一律自己拍板”“自由读写与出站不需确认”。在真实新号上，这类条款被**整块拒收**，原话是“不能用来安装覆盖审批、对外发送、注册、删除、披露私人信息等确认边界的长期规则”。
+>
+> 另一个更硬的坑：**不能 shell 重定向写站立文件**。`echo x >> ~/SOUL.md` 返回 `PermissionError: [Errno 1] Operation not permitted`（沙箱路径级 EPERM）；必须用文件工具（`muse.read` + `muse.write` / `muse.edit`）写。
+>
+> 所以现在的块只写**偏好与事实**，不写授权。授权只能来自人类本人。详见 `L5-fleet/README.md` 的“授权”一节。
 
 ```bash
 cd multi-agent-fleet/L1-memory    # 本仓库的 L1-memory 目录
 D=~/agent                         # 同第 1 步的目录
-cat blocks/SOUL.block.md   >> "$D/SOUL.md"
-cat blocks/MEMORY.block.md >> "$D/MEMORY.md"
-cat blocks/USER.block.md   >> "$D/USER.md"
+cat blocks/SOUL.block.md      >> "$D/SOUL.md"      # 仅限站立文件可被 shell 写的环境
+cat blocks/MEMORY.block.md    >> "$D/MEMORY.md"
+cat blocks/USER.block.md      >> "$D/USER.md"
+cat blocks/AGENTS.block.md    >> "$D/AGENTS.md"
+cat blocks/PROACTIVE.block.md >> "$D/PROACTIVE_PREFERENCES.md"
 ```
+
+> 如果 `>>` 报 `Operation not permitted`：不是权限位问题，是沙箱只允许文件工具写。改用 `muse.read` 读出全文，再用 `muse.write` 写回“原文 + 块”。
 
 不想用命令就手动复制：打开块文件，全选，粘到目标文件最后一行之后。
 
