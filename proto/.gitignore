@@ -1,27 +1,14 @@
-# 运行时产物（cookie / token / 抓取 / 日志），绝不提交
-state/
-*.cookies.json
-notary.json
-gateway.json
-gateway_token.json
-__pycache__/
-*.pyc
-.pytest_cache/
-.venv/
-
-# 抓取产物与研究档案
+# 归档与抓取产物（本机事实来源，不随包发布）
 raw/
 raw_html/
 pack/
-multi-agent-fleet/
 docs/0*.md
 docs/1[0-6]*.md
-*.log
-*.db
-*.sqlite
-
-# 本机内部记录，不随包发布
 onboarding/
 review/
 HANDOFF.md
 STATUS.md
+
+# 运行时
+state/
+*.log
