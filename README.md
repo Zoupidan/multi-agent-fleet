@@ -10,7 +10,7 @@
 |---|---|---|
 | L0 原则 | 文档 | 无代码 |
 | L1 记忆调教 | 可装，主人亲手粘贴 | 三块 + [INSTALL.md](L1-memory/INSTALL.md)；卸载与"标记块过夜还在"未验证 |
-| L2 通道 | 代码齐，离线测试通过，未上真机 | `pytest` 全绿 + `acceptance.py` 六项离线证明；真 Telegram / 真 systemd / POSIX `flock` 无证据，见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
+| L2 通道 | 代码齐，离线证明通过，未上真机 | `acceptance.py` 六项离线全过 + `pytest` 112 passed / 3 skipped；真 Telegram 写入、真 systemd、POSIX `flock` 无证据，见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
 | L3 自动化 | 文档 | 无代码 |
 | L4 看板 | 已砍 | 只留事故复盘 |
 | L5 军团 | 文档 | 入伙按"每号主人装一次"改写 |

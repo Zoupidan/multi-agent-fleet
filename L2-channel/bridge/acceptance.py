@@ -407,6 +407,10 @@ class Acceptance:
             raise Failure(f"a fresh heartbeat must read as healthy/0, got rc={rc_b} {rep_b}")
 
         # (c) poller died with 3 (auth) -> ask for a wake, never a blind restart.
+        # --no-restart is not cosmetic: without it, a stalled verdict runs
+        # install-service.sh, which starts a REAL poller process on this host.
+        # An offline proof must not leave a daemon behind (and the inherited
+        # stdout handle then hangs whatever is reading this script's output).
         statefile.atomic_write_json(os.path.join(cfg.STATE_DIR, "poller.exit.json"), {
             "ts": int(time.time()), "code": 3, "reason": "unauthorized: 401",
             "pid": 4242,
@@ -415,7 +419,12 @@ class Acceptance:
             os.remove(cfg.HEARTBEAT_FILE)
         except OSError:
             pass
-        with argv(["liveness.py", "--json"]):
+
+        def _no_restart_in_a_proof():
+            raise Failure("acceptance must never restart the poller; it would start a daemon")
+
+        live.restart = _no_restart_in_a_proof
+        with argv(["liveness.py", "--no-restart", "--json"]):
             rc_c, out_c, _ = self._run(live.main)
         rep_c = self._json_line(out_c)
         self.note(f"poller exit 3: rc={rc_c} verdict={rep_c.get('verdict')} "
@@ -467,9 +476,18 @@ class Acceptance:
             try:
                 detail = fn()
                 ok = True
+            except SystemExit as exc:
+                # A fact that calls sys.exit() would otherwise end the whole run
+                # silently with exit code 0 and no summary. That is how this
+                # harness once reported "input vanished after PASS 4".
+                ok = False
+                detail = f"SystemExit({exc.code}) escaped the fact; it must return or raise"
             except Exception as exc:  # noqa: BLE001 - one bad fact must not hide the rest
                 ok = False
                 detail = " ".join(str(exc).split()) or type(exc).__name__
+                if self.verbose:
+                    import traceback
+                    detail += " | " + traceback.format_exc(limit=3).replace("\n", " ")
             if ok:
                 passed += 1
             else:

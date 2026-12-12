@@ -34,6 +34,26 @@ def test_fresh_heartbeat_is_healthy(bridge, monkeypatch, capsys, tmp_path):
     assert report["verdict"] == "healthy"
 
 
+def test_proc_alive_never_signals_the_pid(bridge, monkeypatch):
+    """A liveness probe must not be a kill switch.
+
+    On Windows `os.kill(pid, 0)` calls TerminateProcess. Using it as a probe made
+    acceptance.py terminate itself with exit code 0 and no traceback, after
+    PASS 4. If this test ever regresses on Windows, the test run dies here.
+    """
+    import liveness
+    statefile.atomic_write_json(bridge.HEARTBEAT_FILE, {"pid": os.getpid(), "ts": 0})
+    monkeypatch.setattr(liveness.shutil, "which", lambda name: None)
+    assert liveness.proc_alive() is True
+
+
+def test_proc_alive_reports_a_dead_pid(bridge, monkeypatch):
+    import liveness
+    statefile.atomic_write_json(bridge.HEARTBEAT_FILE, {"pid": 999999, "ts": 0})
+    monkeypatch.setattr(liveness.shutil, "which", lambda name: None)
+    assert liveness.proc_alive() is False
+
+
 def test_process_up_but_heartbeat_stale_is_a_stall(bridge, monkeypatch, capsys):
     """The exact false-negative the old `systemctl && pgrep` check had."""
     statefile.atomic_write_text(bridge.OFFSET_FILE, "5\n")

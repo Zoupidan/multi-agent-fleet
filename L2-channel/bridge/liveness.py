@@ -52,6 +52,37 @@ def log(msg: str) -> None:
         pass
 
 
+def _pid_running(pid: int) -> bool:
+    """Is this pid alive? Never signal it.
+
+    `os.kill(pid, 0)` is a probe on POSIX but on Windows it calls
+    TerminateProcess: a liveness check would KILL the process it is inspecting,
+    with exit code 0, so the caller sees a clean exit and no reason. That is not
+    hypothetical -- acceptance.py recorded its own pid in a heartbeat and ended
+    silently after PASS 4 until this was fixed.
+    """
+    if os.name == "nt":  # pragma: no cover - exercised on Windows CI
+        import ctypes
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def proc_alive() -> bool:
     """Only used to explain a stall, never as the sole liveness proof."""
     if shutil.which("pgrep"):
@@ -63,11 +94,7 @@ def proc_alive() -> bool:
     beat = statefile.read_json(config.HEARTBEAT_FILE) or {}
     pid = beat.get("pid")
     if isinstance(pid, int) and pid > 1:
-        try:
-            os.kill(pid, 0)
-            return True
-        except OSError:
-            return False
+        return _pid_running(pid)
     return False
 
 
