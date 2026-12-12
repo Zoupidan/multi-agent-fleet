@@ -130,7 +130,7 @@ python3 acceptance.py
 
 想看细节：`python3 acceptance.py --verbose`；想留现场：`--keep`。
 
-代码级验收：`python3 -m pytest tests -q`（约 112 passed / 3 skipped；3 个 skip 是平台事实，见 [VERIFICATION.md](../L2-channel/bridge/VERIFICATION.md)）。
+代码级验收：`python3 -m pytest tests -q`（约 114 passed / 3 skipped；3 个 skip 是平台事实，见 [VERIFICATION.md](../L2-channel/bridge/VERIFICATION.md)）。
 
 ---
 

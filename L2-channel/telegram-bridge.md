@@ -83,7 +83,8 @@
 - `bash install-service.sh`：优先 `systemd --user`（不写 `/etc`，2026-11-26 证明 `/etc` 会没），无 systemd 退 `nohup`，启动后**验一次心跳**（20 秒内）才返回 0。
 - 30 秒看门狗用 `systemd --user` timer（`OnCalendar=*:*:00/30` + `AccuracySec=1s`）；没有 systemd 时 cron 最小间隔是 1 分钟，这是平台事实，不假装 30 秒。兜底注册见 `deploy/cron.fallback.txt`。
 - 注册文件在 `deploy/`：user 两件、system 两件（加固版 + broker）、cron 兜底一份。
-- 卸载：停 timer/service、删 `~/.config/systemd/user/tgbot-*`、删 `state/` 与 `*.jsonl`。token 由主人保管，卸载不碰它。
+- 首次配置：`python init_env.py --write`（不写 token 进 config.env；`--token-credential` 会打印加固 unit 的 `LoadCredential=` 行）。
+- 卸载：`bash install-service.sh uninstall` —— 停并删 timer/service、删 `state/`；**保留** `config.env`、`.token`、`inbox.jsonl`、`sent.jsonl`（审计要留）。token 由主人保管，卸载不碰它；换机器时自行到 BotFather 轮换。
 
 ## 七、平台事实（2025 之后，别用旧口径）
 

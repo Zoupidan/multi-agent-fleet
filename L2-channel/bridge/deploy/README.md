@@ -28,6 +28,17 @@ Caveat that stays true either way: if the agent is root *and* the broker runs on
 the same host as root, there is no boundary. The system units are what make the
 boundary real, and `User=fleetbot` is not decoration.
 
+## First run
+
+`python init_env.py --write` writes `config.env` and (unless `--token-credential`) a 0600 `.token`. With `--token-credential` it prints the two lines the system units need:
+
+```
+LoadCredential=telegram_token:/etc/fleet/telegram.token
+User=fleetbot
+```
+
+`python doctor.py` reports which of the three boundary states this host is actually in (`none` / `credential` / `unprivileged`); it does not assume the good one.
+
 ## Hook contract
 
 `tgbot-inbox.sh` and `tgbot-liveness.sh` call `wake`, `silent`, `log` from
