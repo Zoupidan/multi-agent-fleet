@@ -118,6 +118,8 @@ proto/muse.cmd                                # 打开对话框，直接打字
 | 起 TG 桥 | [L2-channel/telegram-bridge.md](L2-channel/telegram-bridge.md) |
 | 定时/钩子/心跳 | [L3-automation/](L3-automation/README.md) |
 | 多账号收口 | [L5-fleet/](L5-fleet/README.md) |
+| 每日备份现状 / 恢复演练 | [L5-fleet/backup.md](L5-fleet/backup.md) |
+| 密钥填完怎么转成 API | [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) |
 
 ---
 

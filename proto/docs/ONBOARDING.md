@@ -4,6 +4,8 @@
 
 前置：Windows + Python 3.11；本机有登录过 muse.ai 的浏览器（Antigravity / Chrome / Edge 任一 Chromium）。
 
+> 已经在设定页里把密钥都填完了？先看 [KEYS-TO-API.md](KEYS-TO-API.md)——它把「密钥落位 → cookie → 13/13 → 自动化」四级台阶和每级判据列全了。本文是完整流程，那篇是卡住时对症的那一张。
+
 ---
 
 ## 0–5 分钟：装依赖，跑验收
