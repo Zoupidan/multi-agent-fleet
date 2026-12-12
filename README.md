@@ -82,6 +82,12 @@ Chromium cookie（独占锁 → 句柄读 → DPAPI/AES-GCM 解密）
 | `docs/REPORT.md` | 实验报告：假设 → 方法 → 结果 → 结论 |
 | `docs/LIVE-EXPERIMENT-20261212.md` | 原始时间线（append-only，含撤回记录） |
 | `docs/TUNING.md` | 降摩擦的做法与度量口径 |
+| `docs/FINDINGS.md` | 实测发现汇总（按主题，带原始返回码） |
+| `docs/LIMITS.md` | 硬边界清单：做不到的、被服务端挡的 |
+| `docs/PREREQUISITES.md` | 跑之前机器上得有什么 |
+| `docs/INIT-SOP.md` | 从零初始化一台机器的标准流程 |
+| `docs/HANDOVER-BROWSER.md` | 交接：为什么弃用页面驱动改协议 |
+| `docs/GOAL-8H-20261212.md` | 单次长跑目标与验收口径 |
 
 ### 历史文件（已弃用，仅留对照）
 

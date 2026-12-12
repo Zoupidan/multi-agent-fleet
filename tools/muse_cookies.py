@@ -239,6 +239,7 @@ def main(argv=None) -> int:
     p_ex = sub.add_parser("extract")
     p_ex.add_argument("--profile", default="hub-browser-anonymous")
     p_ex.add_argument("--db", help="直接指定 cookie sqlite 文件（配合 locked_read 拷贝产物）")
+    p_ex.add_argument("--root", help="user-data-dir（读 Local State 用）；默认取 Antigravity 根")
     p_ex.add_argument("--host", default="muse")
     p_ex.add_argument("--out", required=True)
 
@@ -263,7 +264,7 @@ def main(argv=None) -> int:
 
     # extract
     if args.db:
-        hits = [{"name": "explicit", "root": str(APPDATA / "Antigravity"),
+        hits = [{"name": "explicit", "root": args.root or str(APPDATA / "Antigravity"),
                  "db": args.db}]
     else:
         hits = [r for r in plist if args.profile in r["name"]]
