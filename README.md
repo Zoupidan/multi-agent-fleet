@@ -6,7 +6,7 @@
 
 > 以前分成三个仓库（`muse-onboard` / `muse-proto` / `multi-agent-fleet`），现在合并成一个。
 > `onboard/`、`proto/` 带完整历史进来（`git log --follow -- proto/tools/muse_proto.py` 能看到原提交），不是拷贝粘贴。
-> 两个旧仓库在 GitHub 上已**归档为只读**，只剩历史；本地旧的 `muse-onboard/` 已删除，`muse jiabrake/` 保留为只读快照。
+> 两个旧仓库在 GitHub 上已**归档为只读**（`muse-proto` / `muse-onboard`），只剩历史；本地旧目录已并入本仓，残留的直接删。
 > **本仓是唯一的开发入口**，不再拆仓库、不再开子模块。
 
 ---
