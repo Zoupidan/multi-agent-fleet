@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一键拿登录态：起一个专用浏览器窗口 → 你在里面登录 → 脚本自己把 cookie 抽出来。
+"""兜底方案：起一个**你看得见的**浏览器窗口 → 人登录 → 脚本自己抽 cookie。
 
-不读你日常浏览器的数据，也不要求你关任何程序：
+正常情况不需要这个脚本 —— 直接用 `python tools/login.py` 走协议登录（无浏览器）。
+只有在「必须过图形验证 / 必须点同意条款 / 协议走不通」时才用它。
 
-  1. 用独立的 user-data-dir 启动 Chrome/Edge（相当于一个干净的新浏览器）
-  2. 打开 https://muse.ai/
-  3. 你登录（邮箱验证码 / 已有会话）
-  4. 脚本轮询 cookie 库，出现 `hatch_sess` 就复制、解密、写 state/auth/muse.cookies.json
+为什么以前「脚本说起了浏览器，人却没见过窗口」：
+    本机 agent 进程跑在 WinSta0 的私有桌面（`exebox-XXXX`），子进程窗口生在同一个桌面，
+    用户屏幕上永远不显示。这里改成用 CreateProcessW + lpDesktop=winsta0\\default，
+    窗口直接生在用户桌面，并顺手抓一张 PNG 当证据（state/live-window.png）。
 
 用法：
-  python tools/capture.py                       # 自动找 Chrome，默认目录 state/browser-profile
-  python tools/capture.py --browser edge
-  python tools/capture.py --dir D:\\tmp\\muse-profile --timeout 600
-  python tools/capture.py --no-launch --dir <已登录的 profile>   # 只抽不启
+  python tools/capture.py --check                  # 只看环境
+  python tools/capture.py                          # 起浏览器（窗口在你桌面上）
+  python tools/capture.py --browser edge --timeout 900
+  python tools/capture.py --desktop current        # 老行为：生在 agent 自己的桌面
+  python tools/capture.py --no-launch --dir <已登录 profile>
+  python tools/capture.py --no-launch --db <Cookies> --dir <含 Local State 的根>
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import shutil
@@ -32,11 +34,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import deskwin as dw  # noqa: E402
 import locked_read as lr  # noqa: E402
 import muse_cookies as mc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "state/auth/muse.cookies.json"
+PROOF = ROOT / "state/live-window.png"
 
 BROWSERS = {
     "chrome": [
@@ -52,6 +56,8 @@ BROWSERS = {
         r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe",
     ],
 }
+
+ANCHOR = "    浏览器保持打开（pid={pid}）；关掉它不影响已导出的 cookie。"
 
 
 def find_browser(name: str) -> Path | None:
@@ -70,27 +76,69 @@ def cookie_db(profile: Path) -> Path | None:
     return None
 
 
-def copy_db(db: Path, dest: Path) -> None:
-    """浏览器开着也能拿：先试普通复制，失败走句柄复制。"""
+def copy_db(db: Path, dest: Path, cache: dict) -> None:
+    """优先直读；被占用就走句柄复制。句柄缓存起来，别每轮全机扫 16 万个句柄。"""
     try:
         shutil.copy2(db, dest)
+        cache.pop("hit", None)
         return
     except PermissionError:
         pass
-    hits = lr.find_handles(db)
+    hit = cache.get("hit")
+    if hit:
+        try:
+            lr.copy_via_handle(*hit, dest)
+            return
+        except Exception:  # noqa: BLE001  Chrome 重启后句柄会失效
+            cache.pop("hit", None)
+    hits = lr.find_handles(db, quiet=True)
     if not hits:
         raise RuntimeError(f"cookie 库被占用且找不到句柄: {db}")
     lr.copy_via_handle(*hits[0], dest)
+    cache["hit"] = hits[0]
 
 
-def has_session(db_copy: Path) -> tuple[bool, int]:
+def cookie_names(db_copy: Path) -> set[str]:
     con = sqlite3.connect(f"file:{db_copy}?mode=ro", uri=True)
     try:
-        names = [r[0] for r in con.execute(
-            "select name from cookies where host_key like '%muse.ai'").fetchall()]
+        return {r[0] for r in con.execute(
+            "select name from cookies where host_key like '%muse.ai'").fetchall()}
     finally:
         con.close()
-    return ("hatch_sess" in names), len(names)
+
+
+def check_env(browser: str) -> int:
+    print("== 体检")
+    ok = True
+    exe = find_browser(browser)
+    print(f"[{'OK ' if exe else 'FAIL'}] browser {browser}: {exe or '未找到'}")
+    ok &= bool(exe)
+    try:
+        key = None
+        for root in (Path(os.path.expandvars(r"%APPDATA%\Antigravity")),
+                     Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data")),
+                     Path(os.path.expandvars(r"%APPDATA%\Microsoft\Edge\User Data"))):
+            if (root / "Local State").exists():
+                key = mc.local_state_key(root)
+                print(f"[OK ] DPAPI 密钥可解: {root}")
+                break
+        if key is None:
+            print("[FAIL] 没找到任何可用 Local State")
+            ok = False
+        elif len(key) != 32:
+            print(f"[FAIL] 解出的 AES key 长度异常: {len(key)}")
+            ok = False
+    except Exception as exc:  # noqa: BLE001
+        print(f"[FAIL] DPAPI: {type(exc).__name__}: {exc}")
+        ok = False
+    print("[OK ] sqlite3 / 句柄读取: 内置")
+    cur = dw.current_desktop()
+    if cur.lower() == "default":
+        print(f"[OK ] 当前桌面: {cur}")
+    else:
+        print(f"[提示] 当前桌面: {cur}（不是用户桌面，启动时用 lpDesktop 切到 Default）")
+    print("\n结论:", "可以开浏览器" if ok else "先修上面 FAIL 再跑")
+    return 0 if ok else 1
 
 
 def extract(profile: Path, db: Path, host: str, out: Path) -> int:
@@ -100,7 +148,7 @@ def extract(profile: Path, db: Path, host: str, out: Path) -> int:
     out.write_text(json.dumps({"host_filter": host, "cookies": got, "skipped": skipped},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     for c in got:
-        print(f"  {c['domain']:<18} {c['name']:<28} {len(c['value']):>4} chars")
+        print(f"  {c['domain']:<12} {c['name']:<26} {len(c['value']):>5} chars")
     print(f"[+] {len(got)} cookies -> {out}")
     return len(got)
 
@@ -115,53 +163,94 @@ def main(argv=None) -> int:
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--no-launch", action="store_true")
     ap.add_argument("--db", help="直接指定 cookie 库（分区 profile 用这个）")
-    ap.add_argument("--headless", action="store_true", help="仅调试用，登录仍需可见窗口")
+    ap.add_argument("--desktop", default=r"winsta0\default",
+                    help="默认开到用户桌面；写 current 则跟随本进程桌面")
+    ap.add_argument("--check", action="store_true", help="只体检，不开浏览器")
+    ap.add_argument("--no-shot", action="store_true", help="不抓窗口截图")
     args = ap.parse_args(argv)
+
+    if args.check:
+        return check_env(args.browser)
 
     profile = Path(args.dir).expanduser().resolve() if args.dir else \
         (ROOT / "state/browser-profile").resolve()
     profile.mkdir(parents=True, exist_ok=True)
 
-    proc = None
+    pid = None
     if not args.no_launch:
         exe = find_browser(args.browser)
         if not exe:
-            print(f"[!] 找不到 {args.browser}，用 --browser 换一个，或 --dir 指向已登录 profile",
-                  file=sys.stderr)
+            print(f"[!] 找不到 {args.browser}。\n"
+                  f"    -> 换一个：python tools/capture.py --browser edge\n"
+                  f"    -> 或指向已登录 profile：--dir <dir> --no-launch", file=sys.stderr)
             return 2
-        cmd = [str(exe), f"--user-data-dir={profile}", "--no-first-run",
-               "--no-default-browser-check", args.url]
-        if args.headless:
-            cmd.insert(1, "--headless=new")
-        print(f"[+] 启动 {exe.name}，profile={profile}")
-        print("    在窗口里登录 muse.ai；登录完成后不要关窗口，脚本会自己取。")
-        proc = subprocess.Popen(cmd)
+        chrome_args = [f"--user-data-dir={profile}", "--no-first-run",
+                       "--no-default-browser-check", "--new-window", args.url]
+        print(f"[+] 启动 {exe.name}")
+        print(f"    profile: {profile}")
+        print(f"    desktop: {args.desktop}")
+        if args.desktop.lower() == "current":
+            pid = subprocess.Popen([str(exe), *chrome_args]).pid
+        else:
+            pid = dw.spawn_on_desktop(str(exe), chrome_args, args.desktop)
+
+        want = "Default" if args.desktop.lower() != "current" else None
+        win = dw.wait_window(pid, seconds=25, desktop=want)
+        if win:
+            print(f"[+] 窗口: hwnd=0x{win['hwnd']:X} {win['w']}x{win['h']} "
+                  f"at({win['rect'][0]},{win['rect'][1]}) "
+                  f"onScreen={dw.on_screen(win['rect'])} title={win['title']!r}")
+            print(f"    置前: {dw.bring_to_front(win['hwnd'])}")
+            if not args.no_shot:
+                try:
+                    p = dw.shot(win["hwnd"], PROOF, win["rect"])
+                    print(f"    截图: {p} ({p.stat().st_size} B)")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"    截图失败: {type(exc).__name__}: {exc}")
+        else:
+            print(f"[!] 25 秒内没等到窗口（pid={pid} 还在的话，看任务栏）")
+        print("\n    接下来在窗口里做三件事：")
+        print("      1. 填邮箱 -> 去邮箱收 6 位验证码 -> 填进来")
+        print("      2. 如果要邀请码：同一个窗口里填（脚本不代填）")
+        print("      3. 看到聊天界面就行，窗口不用关；脚本自己抽 cookie\n")
 
     deadline = time.time() + args.timeout
-    last_n = -1
+    last_sig = None
+    last_notice = None
+    cache: dict = {}
     tmp = Path(tempfile.gettempdir()) / "muse_capture_cookies.db"
     try:
         while time.time() < deadline:
             db = Path(args.db) if args.db else cookie_db(profile)
             if db and db.exists():
-                try:
-                    copy_db(db, tmp)
-                    ok, n = has_session(tmp)
-                    if n != last_n:
-                        print(f"[…] 看到 {n} 个 muse.ai cookie（还在等 hatch_sess）")
-                        last_n = n
-                    if ok:
-                        print("[+] 检测到 hatch_sess，开始解密")
-                        count = extract(profile, tmp, args.host, Path(args.out))
-                        return 0 if count else 1
-                except Exception as exc:  # noqa: BLE001
-                    print(f"[…] 读取中: {type(exc).__name__}: {str(exc)[:80]}")
-            time.sleep(2)
-        print("[!] 超时，没等到 hatch_sess。确认已登录后可用 --no-launch 重试", file=sys.stderr)
+                st = db.stat()
+                sig = (st.st_mtime_ns, st.st_size)
+                if sig != last_sig:          # 只有库变了才复制，别每 2 秒扫一遍
+                    last_sig = sig
+                    try:
+                        copy_db(db, tmp, cache)
+                        names = cookie_names(tmp)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[…] 读取中: {type(exc).__name__}: {str(exc)[:80]}")
+                        names = None
+                    if names is not None:
+                        n = len(names)
+                        if n != last_notice:
+                            print(f"[…] muse.ai cookie: {n} 个"
+                                  f"{'（已含 hatch_sess）' if 'hatch_sess' in names else '，等登录完成'}")
+                            last_notice = n
+                        if "hatch_sess" in names:
+                            print("[+] 检测到 hatch_sess，开始解密")
+                            count = extract(profile, tmp, args.host, Path(args.out))
+                            print("\n下一步：python tools/login.py --check")
+                            return 0 if count else 1
+            time.sleep(1.5)
+        print("\n[!] 超时，没等到 hatch_sess。窗口还开着的话，登录完再跑：\n"
+              f"    python tools/capture.py --no-launch --dir \"{profile}\"", file=sys.stderr)
         return 1
     finally:
-        if proc and proc.poll() is None:
-            print("    浏览器保持打开；关掉它不影响已导出的 cookie。")
+        if pid:
+            print(ANCHOR.format(pid=pid))
 
 
 if __name__ == "__main__":

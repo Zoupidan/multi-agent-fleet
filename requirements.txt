@@ -1,2 +1,3 @@
 cryptography>=42
-# 可选：本仓库只用标准库做 HTTP，不需要 requests
+curl_cffi>=0.7
+# HTTP 走 curl_cffi（impersonate=chrome142，要 TLS 指纹）；没有它 login.py 会提示装

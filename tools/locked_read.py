@@ -88,7 +88,8 @@ def _open_proc(pid: int):
     return h or None
 
 
-def find_handles(target: Path, only_pids: set[int] | None = None) -> list[tuple[int, int]]:
+def find_handles(target: Path, only_pids: set[int] | None = None,
+                 quiet: bool = False) -> list[tuple[int, int]]:
     """返回 [(pid, handle_value)]。"""
     want = _norm(str(target))
     out = []
@@ -127,7 +128,9 @@ def find_handles(target: Path, only_pids: set[int] | None = None) -> list[tuple[
     for hp in procs.values():
         if hp:
             k32.CloseHandle(wintypes.HANDLE(hp))
-    print(f"[locked_read] scanned {seen} handles across {len(procs)} pids", file=sys.stderr)
+    if not quiet:
+        print(f"[locked_read] scanned {seen} handles across {len(procs)} pids",
+              file=sys.stderr)
     return out
 
 
