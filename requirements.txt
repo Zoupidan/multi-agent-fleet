@@ -1,0 +1,2 @@
+cryptography>=42
+# 可选：本仓库只用标准库做 HTTP，不需要 requests
