@@ -42,9 +42,27 @@ INBOX = os.path.join(BASE, "inbox.jsonl")
 QUARANTINE = os.path.join(BASE, "quarantine.jsonl")
 AUDIT = os.path.join(BASE, "audit.jsonl")
 OFFSET = os.path.join(BASE, "offset.txt")
+HEARTBEAT = os.path.join(BASE, "heartbeat.json")
 CONFIG = os.path.join(BASE, "config.env")
 API = "https://api.telegram.org"
 GROUP_ANONYMOUS = 1087968824
+
+
+def beat(offset, last_id, verdict):
+    """Write a heartbeat on every run, including silent ones.
+
+    A watchdog cannot tell 'no messages' from 'nothing running' without this;
+    that is exactly the false negative the old systemctl+pgrep check had.
+    """
+    try:
+        tmp = HEARTBEAT + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump({"ts": int(time.time()), "offset": offset,
+                       "last_update_id": last_id, "verdict": verdict,
+                       "pid": os.getpid()}, handle)
+        os.replace(tmp, HEARTBEAT)
+    except OSError:
+        pass
 
 
 def load_cfg(path):
@@ -220,6 +238,8 @@ def main():
         write_offset(last_id + 1)
 
     if not accepted:
+        beat(last_id + 1 if last_id >= offset else offset, last_id,
+             f"silent dropped={dropped} quarantined={quarantined}")
         emit("silent", f"no new allowed messages (dropped={dropped} quarantined={quarantined})")
 
     cap = int(cfg.get("MAX_WAKE", "10") or 10)
@@ -231,6 +251,7 @@ def main():
         "dropped": dropped,
         "offset_after": last_id + 1,
     }
+    beat(last_id + 1, last_id, f"wake count={len(accepted)}")
     emit("wake", f"{len(accepted)} allowed message(s) in the command group", payload)
 
 
