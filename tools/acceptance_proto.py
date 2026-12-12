@@ -52,8 +52,9 @@ async def main(argv=None) -> int:
     print("\n== 1. 登录态")
     if not COOKIE.exists():
         step("cookie 文件", False,
-             "python tools/locked_read.py \"%APPDATA%/../Roaming/Antigravity/Partitions/"
-             "hub-browser-anonymous/Network/Cookies\" state/ck/muse.db\n"
+             "python tools/muse_cookies.py profiles    # 先看哪个 profile 有 muse.ai\n"
+             "        python tools/locked_read.py \"%APPDATA%\\Antigravity\\Partitions\\"
+             "hub-browser-anonymous\\Network\\Cookies\" state/ck/muse.db\n"
              "        python tools/muse_cookies.py extract --db state/ck/muse.db "
              "--host muse --out state/auth/muse.cookies.json")
         return 1
