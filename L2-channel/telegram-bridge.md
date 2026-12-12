@@ -79,12 +79,41 @@
 - **诚实边界**：同 uid 下 0600 不是边界，`root` 甚至能读 credentials tmpfs。真边界只有一种——服务以 `User=fleetbot` / `DynamicUser=yes` 跑、token 源是 `root:root 0400`，见 `deploy/tgbot-poller.system.service`。`doctor.py` 会把当前属于哪一种打出来（`boundary=none|credential|unprivileged`），不允许文档再写"0600 即安全"。
 
 ## 六、安装与卸载
-
 - `bash install-service.sh`：优先 `systemd --user`（不写 `/etc`，2026-11-26 证明 `/etc` 会没），无 systemd 退 `nohup`，启动后**验一次心跳**（20 秒内）才返回 0。
 - 30 秒看门狗用 `systemd --user` timer（`OnCalendar=*:*:00/30` + `AccuracySec=1s`）；没有 systemd 时 cron 最小间隔是 1 分钟，这是平台事实，不假装 30 秒。兜底注册见 `deploy/cron.fallback.txt`。
 - 注册文件在 `deploy/`：user 两件、system 两件（加固版 + broker）、cron 兜底一份。
 - 首次配置：`python init_env.py --write`（不写 token 进 config.env；`--token-credential` 会打印加固 unit 的 `LoadCredential=` 行）。
 - 卸载：`bash install-service.sh uninstall` —— 停并删 timer/service、删 `state/`；**保留** `config.env`、`.token`、`inbox.jsonl`、`sent.jsonl`（审计要留）。token 由主人保管，卸载不碰它；换机器时自行到 BotFather 轮换。
+
+## 六b、cell 内部署（无 cron、无 systemd、无常驻进程）
+
+适用前提（2026-12-12 在真实 cell 上实测）：
+
+| 事实 | 实测值 |
+|---|---|
+| `crontab` | `command not found` |
+| `systemd --user` | `Failed to connect to bus: No medium found` |
+| `cron.add` 最小粒度 | **1 分钟**（5 s 被拒：`at least 1m`） |
+| `cron.d/` | **只读投影**：往里写任务文件不生效，任务只能用 `cron.add` 建 |
+| `hooks.add` | 支持 `poll_interval_secs`，但建出来是 **disabled**，需 `dry_run` → `enable` |
+| 钩子运行时 | `hatch_hook_runtime.sh` 用 jq 拼 JSON，**不 eval** |
+| `muse.exec` | 支持 `background` / `yield_ms` / `stdin` / `pty`；出站 HTTPS 不弹卡 |
+
+所以桥在本环境的形状是：
+
+```
+~/workspace/tgbot/            config.env · .token · inbox/quarantine/audit · offset
+        ↑ 被读
+~/hooks/scripts/tgbot_poll.sh  exec python3 cell_poll_hook.py
+        ↑ 平台每 5 秒跑一次（hooks.add poll_interval_secs=5）
+```
+
+- **接收**：钩子每 5 秒 `getUpdates?timeout=0`，按白名单分流后写 `inbox.jsonl`；无新消息就 `silent`，不唤醒模型、不花额度。
+- **发送**：`cell_send.py`（或直接 `curl`），带 `<chat_id>:<message_id>` 防重门与 TTL，`sent` 只在 Telegram 回话后写。
+- **不依赖**：cron、systemd、常驻守护进程、外部机器。
+- **代价**：最坏 5 秒延迟；没有“一个常驻进程”可被看护，所以活性改看 `offset.txt` 是否推进 + 钩子日志是否新鲜。
+
+文件在 `bridge/cell/`：`cell_poll_hook.py`、`cell_send.py`、`tgbot_poll.sh`、`config.env.example`、`README.md`。
 
 ## 七、平台事实（2025 之后，别用旧口径）
 
