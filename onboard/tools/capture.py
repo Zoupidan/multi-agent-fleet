@@ -39,8 +39,9 @@ import locked_read as lr  # noqa: E402
 import muse_cookies as mc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "state/auth/muse.cookies.json"
-PROOF = ROOT / "state/live-window.png"
+STATE = ROOT.parent / "state"        # 整个仓库共用一个 state/
+OUT = STATE / "auth/muse.cookies.json"
+PROOF = STATE / "live-window.png"
 
 BROWSERS = {
     "chrome": [
@@ -173,7 +174,7 @@ def main(argv=None) -> int:
         return check_env(args.browser)
 
     profile = Path(args.dir).expanduser().resolve() if args.dir else \
-        (ROOT / "state/browser-profile").resolve()
+        (STATE / "browser-profile").resolve()
     profile.mkdir(parents=True, exist_ok=True)
 
     pid = None

@@ -75,7 +75,7 @@ def post(path: str, jar: str, body: bytes = b"{}", base: str = "https://muse.ai"
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cookie-file", default=str(ROOT / "state/auth/muse.cookies.json"))
+    ap.add_argument("--cookie-file", default=str(ROOT.parent / "state/auth/muse.cookies.json"))
     args = ap.parse_args(argv)
 
     p = Path(args.cookie_file)

@@ -17,8 +17,9 @@ from pathlib import Path
 BASE = "https://muse.ai"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-COOKIE_FILE = Path("state/auth/muse.cookies.json")
-OUT = Path("state/auth/gateway.json")
+STATE = Path(__file__).resolve().parent.parent.parent / "state"   # 仓库根 state/
+COOKIE_FILE = STATE / "auth/muse.cookies.json"
+OUT = STATE / "auth/gateway.json"
 
 
 def cookie_header() -> str:

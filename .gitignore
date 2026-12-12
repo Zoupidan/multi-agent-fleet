@@ -1,11 +1,18 @@
+# 运行时产物（cookie / token / 抓取 / 日志），绝不提交
+state/
+*.cookies.json
+notary.json
+gateway.json
+gateway_token.json
 config.env
 .token
 .token.*
-__pycache__/
-*.pyc
-.pytest_cache/
-
-# runtime state
+*.db
+*.sqlite
+*.log
+*.log.1
+browser-profile/
+deploy/*.local
 inbox.jsonl
 quarantine.jsonl
 audit.jsonl
@@ -13,13 +20,27 @@ sent.jsonl
 poller.log
 liveness.log
 broker.log
-*.log
-*.log.1
 offset.txt
 announced.txt
 poller.heartbeat
 replied_ids*.txt
 .reply-gate.lock
 .send.lock
-state/
-deploy/*.local
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# 研究档案与抓取产物：只在本机，不随仓发布（事实来源，见 README「合并后有三处」）
+proto/state/
+proto/raw/
+proto/raw_html/
+proto/pack/
+proto/onboarding/
+proto/review/
+proto/HANDOFF.md
+proto/STATUS.md
+proto/docs/0*.md
+proto/docs/1[0-6]*.md

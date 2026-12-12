@@ -9,7 +9,7 @@
 ## 0–5 分钟：装依赖，跑验收
 
 ```powershell
-cd "D:\Box\muse jiabrake"
+cd proto            # 仓库根下的 proto/
 python -m pip install -r requirements-proto.txt
 python tools/acceptance_proto.py
 ```

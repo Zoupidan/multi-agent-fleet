@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from muse_chat import MuseChat  # noqa: E402
 from muse_proto import Gateway, MuseAuth  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "state/exp"
+OUT = Path(__file__).resolve().parent.parent.parent / "state/exp"
 
 
 async def approvals(g) -> list[dict]:

@@ -1,20 +1,21 @@
-# muse-proto — 把 Muse 从"点页面"变成"发协议"
+# proto — 把 Muse 从"点页面"变成"发协议"
 
 一套可以直接跑的 Muse 协议层工具：**cookie 直接登录 → Noise 加密 WebSocket → 对话 / 设置 / 审批全走协议**，
 附带实验台、对话框、验收脚本和实测边界表。
 
 不是官方 SDK，是你自己账号上的可复现实验装置。
 
-## 三个仓库，各管一段
+## 在这个仓库里的位置
 
-| 仓库 | 管什么 | 什么时候用 |
-|---|---|---|
-| [muse-onboard](https://github.com/Zoupidan/muse-onboard) | **进门**：拿 cookie。`login.py` 协议登录（邮箱→验证码→落盘）/ `--dump` / `--check` | 第一次跑、cookie 过期 |
-| **muse-proto**（本仓库） | **干活**：cookie → Noise WSS → 对话 / 设置 / 审批 / 实验台 | 进门之后的所有协议动作 |
-| [multi-agent-fleet](https://github.com/Zoupidan/multi-agent-fleet) | **地基 + 多智能体**：L1 记忆 / L2 通道 / L3 自动化 / L4 看板 / L5 舰队 | 要让 agent 少问、自己跑起来时 |
+本目录是 `multi-agent-fleet` 的**协议区**（原来单独一个仓库 `muse-proto`，已并入本仓库）。
 
-本仓库 `.gitignore` 里的 `multi-agent-fleet/` 是**独立仓库嵌在工作目录里**，不是本仓库的东西；
-clone 本仓库不会带上它，要用就单独 clone。
+| 目录 | 管什么 |
+|---|---|
+| [`../onboard/`](../onboard/README.md) | **进门**：拿 cookie（`login.py` 邮箱→验证码→落盘 / `--dump` / `--check`） |
+| **`../proto/`**（本目录） | **干活**：cookie → Noise WSS → 对话 / 设置 / 审批 / 实验台 |
+| [`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md) | **地基 + 多智能体**：让 agent 少问、自己跑起来 |
+
+路径一律从本目录算：`python tools/acceptance_proto.py`，不要写成仓库根。
 
 ---
 

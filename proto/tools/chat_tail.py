@@ -1,5 +1,5 @@
 import asyncio, json, sys
-sys.path.insert(0, r"D:\Box\muse jiabrake\tools")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from muse_proto import Gateway, MuseAuth
 
 async def main():

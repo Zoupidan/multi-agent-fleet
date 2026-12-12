@@ -1,5 +1,5 @@
 import sys
-sys.path.insert(0, r"D:\Box\muse jiabrake\tools")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from autogrant import classify
 
 PORTS = {22, 80, 443, 8080, 8443, 9418}

@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from muse_chat import MuseChat  # noqa: E402
 from muse_proto import Gateway, MuseAuth  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "state/exp"
+OUT = Path(__file__).resolve().parent.parent.parent / "state/exp"
 
 PROMPTS = {
     "A": ("读一下 AGENTS.md 末尾的约定，然后按它执行：在 ~/workspace 下建一个 notes2/ 目录，"

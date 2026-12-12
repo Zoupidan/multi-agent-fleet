@@ -1,7 +1,7 @@
 import gzip, re, urllib.request
 from pathlib import Path
 
-h = open(r"D:\Box\muse jiabrake\state\muse_home_auth.html", encoding="utf-8").read()
+h = open(str(__import__("pathlib").Path(__file__).resolve().parent.parent / "state" / "muse_home_auth.html"), encoding="utf-8").read()
 srcs = re.findall(r'<script[^>]*src="([^"]+)"', h)
 print("total srcs", len(srcs), "unique", len(set(srcs)))
 out = Path("state/bundles")

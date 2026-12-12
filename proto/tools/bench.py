@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import muse_mock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "state/bench"
+OUT = ROOT.parent / "state/bench"
 
 
 @dataclass

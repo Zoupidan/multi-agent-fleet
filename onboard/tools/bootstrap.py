@@ -90,7 +90,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--token")
     ap.add_argument("--token-file")
-    ap.add_argument("--cookie-file", default=str(ROOT / "state/auth/muse.cookies.json"))
+    ap.add_argument("--cookie-file", default=str(ROOT.parent / "state/auth/muse.cookies.json"))
     ap.add_argument("--host", default="https://auth.meta.com",
                     help="bootstrap 的 host；若 404 可试 https://muse.ai")
     ap.add_argument("--path", default="/hatch/session/bootstrap/")

@@ -48,7 +48,7 @@ def local_checks() -> None:
         except Exception:
             check(f"optional {mod}", False, "missing (仅备用后端)")
 
-    cookie = ROOT / "state/auth/muse.cookies.json"
+    cookie = ROOT.parent / "state/auth/muse.cookies.json"
     if cookie.exists():
         data = json.loads(cookie.read_text(encoding="utf-8"))
         names = {c["name"] for c in data.get("cookies", [])}
@@ -56,8 +56,8 @@ def local_checks() -> None:
     else:
         check("cookie 文件", False, str(cookie))
 
-    check("方法目录", (ROOT / "state/methods.json").exists(),
-          str(ROOT / "state/methods.json"))
+    check("方法目录", (ROOT.parent / "state/methods.json").exists(),
+          str(ROOT.parent / "state/methods.json"))
 
     from noise_xx import self_test  # noqa: E402
     try:

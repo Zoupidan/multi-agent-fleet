@@ -34,9 +34,10 @@ BASE = "https://muse.ai"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 ROOT = Path(__file__).resolve().parent.parent
-COOKIE_FILE = ROOT / "state/auth/muse.cookies.json"
-GATEWAY_FILE = ROOT / "state/auth/gateway.json"
-METHODS_FILE = ROOT / "state/methods.json"
+STATE = ROOT.parent / "state"        # 整个仓库共用一个 state/
+COOKIE_FILE = STATE / "auth/muse.cookies.json"
+GATEWAY_FILE = STATE / "auth/gateway.json"
+METHODS_FILE = STATE / "methods.json"
 
 
 # ---------------------------------------------------------------- HTTP
@@ -110,7 +111,7 @@ class MuseAuth:
         if status != 200:
             raise RuntimeError(f"notary -> {status}: {raw[:200]!r}")
         tok = json.loads(raw)["notaryToken"]
-        (ROOT / "state/auth/notary.json").write_text(json.dumps({"notaryToken": tok}))
+        (STATE / "auth/notary.json").write_text(json.dumps({"notaryToken": tok}))
         return tok
 
 

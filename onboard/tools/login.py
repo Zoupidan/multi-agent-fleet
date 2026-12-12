@@ -12,7 +12,7 @@
 
 产物：state/auth/muse.cookies.json（默认，含 values，别提交到 git）
 
-协议链路（细节见 muse-proto/docs/PROTOCOL.md）：
+协议链路（细节见 ../proto/docs/PROTOCOL.md）：
   POST /api/auth/native/restart              -> csrf_token, flow_state
   POST /api/auth/native/send-otp             -> 201 otp_sent
   POST /api/auth/native/confirm-otp          -> auth_meta_session.frl_access_token | completion_required
@@ -36,8 +36,9 @@ from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-OUT = ROOT / "state/auth/muse.cookies.json"
-MEMO = ROOT / "state/auth/login.memo.json"
+STATE = ROOT.parent / "state"        # 整个仓库共用一个 state/
+OUT = STATE / "auth/muse.cookies.json"
+MEMO = STATE / "auth/login.memo.json"
 
 BASE = "https://muse.ai"
 BOOTSTRAP_URL = "https://auth.meta.com/hatch/session/bootstrap/"
@@ -253,7 +254,7 @@ class Muse:
             if "registrationBlocked" in r.text:
                 hint = "  (号被风控，换号或换出口)"
             elif "checkpoint" in r.text:
-                hint = "  (要过 checkpoint，见 muse-proto/docs/BOUNDARIES.md)"
+                hint = "  (要过 checkpoint，见 ../proto/docs/BOUNDARIES.md)"
             raise SystemExit(f"[!] register-completion {r.status_code}: {r.text[:200]}{hint}")
         self.account_id = (d.get("auth_meta_session") or {}).get("frl_account_id")
         return d

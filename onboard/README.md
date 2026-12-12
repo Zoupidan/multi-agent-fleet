@@ -1,4 +1,4 @@
-# muse-onboard — 命令行拿 Muse 登录态
+# onboard — 命令行拿 Muse 登录态
 
 一个目的：**让你手里有一套能用的 muse.ai 登录 cookie**。
 
@@ -9,7 +9,11 @@
 | 协议登录（推荐） | `python tools/login.py` | 纯命令行，无浏览器。敲邮箱 → 敲验证码 → 完事 |
 | 浏览器兜底 | `python tools/capture.py` | 只有必须过图形验证 / 必须点条款时才用 |
 
-配套的协议层（对话/设置/审批/自动放行/实验台）在 [muse-proto](https://github.com/Zoupidan/muse-proto)。
+本目录是 `multi-agent-fleet` 的**进门区**（原来单独一个仓库 `muse-onboard`，已并入本仓库）。
+拿到 cookie 之后去哪：协议层在 [`../proto/`](../proto/README.md)，地基与多智能体在
+[`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md)。
+
+所有命令都从**本目录**（`onboard/`）执行。
 
 ---
 
@@ -128,10 +132,10 @@ python tools/capture.py --no-launch --dir <已登录 profile>       # 只抽不�
 
 ```
 [+] 启动 chrome.exe
-    profile: D:\Box\muse-onboard\state\browser-profile-demo
+    profile: D:\Box\multi-agent-fleet\onboard\state\browser-profile-demo
     desktop: winsta0\default
 [+] 窗口: hwnd=0x70B4C 945x1012 at(10,10) onScreen=True title='Muse — Your Personal AI Agent from Meta - Google Chrome'
-    截图: D:\Box\muse-onboard\state\live-window.png (2861 B)
+    截图: D:\Box\multi-agent-fleet\onboard\state\live-window.png (2861 B)
 ```
 
 > 坑（已修）：agent 进程跑在 WinSta0 的私有桌面 `exebox-XXXX`，子进程窗口生在同一个桌面，
@@ -172,7 +176,7 @@ python tools/capture.py --no-launch --dir <已登录 profile>       # 只抽不�
 
 **`[6/6]` 返回 403 `checkpointRequired`？**
 账号停在「已创建、未引导」。这不是邀请码问题，需要走引导（disclosure / ToS）。协议侧没有一键解，
-见 muse-proto 的 `docs/BOUNDARIES.md`。别用浏览器打开 muse.ai 查状态：SPA 一看到 checkpoint 就会调
+见 [`../proto/docs/BOUNDARIES.md`](../proto/docs/BOUNDARIES.md)。别用浏览器打开 muse.ai 查状态：SPA 一看到 checkpoint 就会调
 `/api/auth/checkpoint/terminate`，**直接把 `hatch_sess` 销毁**。
 
 **`send-otp` 返回 `password_required`？**
