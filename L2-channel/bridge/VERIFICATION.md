@@ -76,10 +76,13 @@ liveness --json: last_exit_code=3, action=auth_fault_wake  exit 4
 1. **真 Telegram 的写入路径**：`sendMessage`、`setMessageReaction` 的真实响应只经过脚本化响应，未用真 bot 发过一条消息。
 2. **真 systemd**：`systemd --user` 两件与加固版 system unit 只做了语法与逻辑检查，**没有在真 VM 上 enable 过**；`loginctl enable-linger` 成功率未知。
 3. **POSIX `flock`**：本机走的是 `msvcrt` 分支；Linux 上的 `flock` 未执行。
-4. **`$HATCH_HOOK_RUNTIME` 的 `wake/log/silent`** 是否 eval payload；不在本仓。
-5. **30 秒 timer 的调度精度**：`OnCalendar=*:*:00/30` + `AccuracySec=1s` 是配置意图，未在目标机观察。
+4. ~~`$HATCH_HOOK_RUNTIME` 是否 eval payload~~ **已定案（2026-12-12）**：不 eval。全文用 `jq -cn --arg/--argjson` 拼 JSON，然后打印 `HATCH_HOOK_RESULT:`。
+5. ~~30 秒 timer 的调度精度~~ **已改口径（2026-12-12）**：本环境没有 systemd；`hooks.add(poll_interval_secs=5)` 实测 7 次、间隔严格 5 秒；`cron.add` 最小 1 分钟。
 6. **Bot-to-Bot 可见性**：官方 FAQ 说群里不支持，生产环境实测可见；按"配置结果、每环境必测"处理，未在新环境复测。
 7. **新号冷启动耗时与弹卡次数**：无新账号可测，仍是空白（本轮之后会用真号补）。
+
+> 2026-12-12 在真实 cell 上新增的三条（写入 `docs/LIVE-EXPERIMENT-20261212.md`）：
+> `muse.exec` 跑本地脚本不弹卡；钩子 `silent` 不花额度、`wake` 会产生一次 agent 回合；token 已改为 Secure Vault surrogate，但**钩子内能否换入未验证**。
 
 ## 五、把上面变成实测（按顺序）
 
