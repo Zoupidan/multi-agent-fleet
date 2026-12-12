@@ -1,0 +1,3 @@
+cryptography>=42
+curl_cffi>=0.7
+# HTTP 走 curl_cffi（impersonate=chrome142，要 TLS 指纹）；没有它 login.py 会提示装
