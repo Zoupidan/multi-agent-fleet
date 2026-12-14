@@ -5,17 +5,17 @@
 
 不是官方 SDK，是你自己账号上的可复现实验装置。
 
-## 在这个仓库里的位置
+## 模块定位
 
-本目录是 `multi-agent-fleet` 的**协议区**（原来单独一个仓库 `muse-proto`，已并入本仓库）。
+本目录是 `multi-agent-fleet` 的**协议层客户端与实验台**。
 
-| 目录 | 管什么 |
+| 目录 | 职责 |
 |---|---|
-| [`../onboard/`](../onboard/README.md) | **进门**：拿 cookie（`login.py` 邮箱→验证码→落盘 / `--dump` / `--check`） |
-| **`../proto/`**（本目录） | **干活**：cookie → Noise WSS → 对话 / 设置 / 审批 / 实验台 |
-| [`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md) | **地基 + 多智能体**：让 agent 少问、自己跑起来 |
+| [`../onboard/`](../onboard/README.md) | 认证与 Cookie 获取（`login.py` 邮箱 OTP / `--dump` / `--check`） |
+| **`proto/`**（本目录） | Cookie → Noise_XX WSS → 对话 / 设置 / 审批 / 实验台 |
+| [`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md) | 行为调教、Telegram 桥接、自动化与多账号治理 |
 
-路径一律从本目录算：`python tools/acceptance_proto.py`，不要写成仓库根。
+运行时状态文件统一存放在仓库根目录 `state/`；命令可从仓库根（`python proto/tools/...`）或本目录（`python tools/...`）执行。
 
 ---
 
@@ -91,6 +91,7 @@ Chromium cookie（独占锁 → 句柄读 → DPAPI/AES-GCM 解密）
 | `docs/PROTOCOL.md` | 协议细节（实测） |
 | `docs/BOUNDARIES.md` | 能做什么 / 不能做什么 / 被服务端拒绝的清单 |
 | `docs/ONBOARDING.md` | 新人 30 分钟上手 |
+| `docs/KEYS-TO-API.md` | 从设定页密钥到协议 API 的四级接入指南 |
 | `docs/REPORT.md` | 实验报告：假设 → 方法 → 结果 → 结论 |
 | `docs/LIVE-EXPERIMENT-20261212.md` | 原始时间线（append-only，含撤回记录） |
 | `docs/TUNING.md` | 降摩擦的做法与度量口径 |
@@ -101,11 +102,9 @@ Chromium cookie（独占锁 → 句柄读 → DPAPI/AES-GCM 解密）
 | `docs/HANDOVER-BROWSER.md` | 交接：为什么弃用页面驱动改协议 |
 | `docs/GOAL-8H-20261212.md` | 单次长跑目标与验收口径 |
 
-### 历史文件（已弃用，仅留对照）
+### 历史归档（`legacy/`，已弃用）
 
-`tools/browse_relay*.py`、`tools/muse_session.py`、`tools/muse_live.py`、`tools/muse_auto.py`、
-`tools/relay_*.py`、`tools/fleet_gateway.py`、`tools/muse_rpc.js` 是早期 DOM/页面驱动方案，
-已被协议层取代。新工作不要用它们。
+[`legacy/`](legacy/README.md) 目录保留了早期基于 DOM / 页面中继的探索脚本（`browse_relay*.py`、`muse_session.py`、`muse_live.py`、`relay_*.py` 等），现已由 `tools/` 中的协议层取代，仅作历史对照。
 
 ---
 
@@ -152,22 +151,7 @@ Chromium cookie（独占锁 → 句柄读 → DPAPI/AES-GCM 解密）
 - 审批自动化只放行网络出口（22/80/443/8080/8443/9418），文本命中 payment/card/wallet/credential/delete/spend 一律跳过。
 - 写 `SOUL/IDENTITY/USER/AGENTS/MEMORY` 会改变 agent 行为，属"改配置"，请自己确认。
 
-## 发布清单（要做到“抄下来就能跑”）
-
-发布时只带这些：
-
-```
-README.md  LICENSE  requirements-proto.txt  .gitignore
-muse.cmd  muse.ps1  autogrant.cmd  autogrant-daemon.cmd
-tools/*.py（排除已弃用的 DOM 工具）
-docs/PROTOCOL.md  docs/BOUNDARIES.md  docs/ONBOARDING.md  docs/REPORT.md
-```
-
-**不要带**：`state/`（cookie/token）、`raw/`、`raw_html/`、`multi-agent-fleet/`、`docs/01–16`（研究档案）。
-验收：在干净目录里 `python tools/acceptance_proto.py` 应能跑到“cookie 文件失败”并给出抽取命令，
-按提示抽完 cookie 后 13/13。
-
 ## 状态
 
-协议层、对话、设置、审批、持久文件、叠号、验收脚本均已实测（2026-12-12）。
-未覆盖：`chat.stream_events` 增量流、CVM 证明链、Telegram 等外部通道（缺凭据）。
+协议层、对话、设置、审批、持久文件、多号并发与验收脚本均已在真实环境完成验证（2026-12-12）；离线自检（`noise_xx.py --self-test`、`test_autogrant_policy.py`、`bench.py --transport mock`）已接入仓库 CI。
+未覆盖项：`chat.stream_events` 增量流、CVM 证明链。

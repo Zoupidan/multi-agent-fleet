@@ -2,7 +2,7 @@
 
 一个 Agent 一个 bot，同在一个指挥群。桥只解决四件事：**收得准、醒得对、回得只一次、死得明白**。
 
-> 这份文档的前一版把"生产跑了数周"当成本仓的性质。那说的是另一台机器上的硬编码版经验，不是这份代码。本仓代码的验证状态见 [bridge/VERIFICATION.md](bridge/VERIFICATION.md)：有单元测试与离线验收，**没有真机、真 Telegram、真 systemd 的实测**。
+> **验证状态**：本模块代码已完成全量单元测试与离线端到端验收，尚未在真实 Telegram Bot、真实 systemd 与 POSIX `flock` 宿主机环境下做线上回归，详见 [bridge/VERIFICATION.md](bridge/VERIFICATION.md)。
 
 ## 一、收：长轮询 + 入口白名单
 

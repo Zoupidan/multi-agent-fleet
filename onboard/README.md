@@ -9,11 +9,10 @@
 | 协议登录（推荐） | `python tools/login.py` | 纯命令行，无浏览器。敲邮箱 → 敲验证码 → 完事 |
 | 浏览器兜底 | `python tools/capture.py` | 只有必须过图形验证 / 必须点条款时才用 |
 
-本目录是 `multi-agent-fleet` 的**进门区**（原来单独一个仓库 `muse-onboard`，已并入本仓库）。
-拿到 cookie 之后去哪：协议层在 [`../proto/`](../proto/README.md)，地基与多智能体在
-[`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md)。
+本目录是 `multi-agent-fleet` 的认证与登录态模块。
+获取 Cookie 后，继续使用 [`../proto/`](../proto/README.md) 进行协议通信，或在 [`../L1-memory/`](../L1-memory/README.md) ～ [`../L5-fleet/`](../L5-fleet/README.md) 中部署多智能体协作层。
 
-所有命令都从**本目录**（`onboard/`）执行。
+以下命令默认在 `onboard/` 目录下执行（生成的 `state/` 位于仓库根目录）。
 
 ---
 
@@ -60,7 +59,7 @@ python tools/login.py
 - **邀请码不在这里**：Muse 的邀请码是在注册/引导页面填的，属于网页流程。协议层如果是老号登录根本不会碰到它；
   如果 `[6/6]` 返回 `403 checkpointRequired`，说明号停在「已创建未引导」，那不是邀请码问题，见下面 FAQ。
 
-### 其它三个模式
+### 其他模式
 
 ```powershell
 python tools/login.py --probe          # 只跑 restart，验 TLS 指纹/请求头/CSRF 通不通，不发邮件
@@ -132,18 +131,13 @@ python tools/capture.py --no-launch --dir <已登录 profile>       # 只抽不�
 
 ```
 [+] 启动 chrome.exe
-    profile: D:\Box\multi-agent-fleet\onboard\state\browser-profile-demo
+    profile: <repo>/state/browser-profile-demo
     desktop: winsta0\default
 [+] 窗口: hwnd=0x70B4C 945x1012 at(10,10) onScreen=True title='Muse — Your Personal AI Agent from Meta - Google Chrome'
-    截图: D:\Box\multi-agent-fleet\onboard\state\live-window.png (2861 B)
+    截图: <repo>/state/live-window.png (2861 B)
 ```
 
-> 坑（已修）：agent 进程跑在 WinSta0 的私有桌面 `exebox-XXXX`，子进程窗口生在同一个桌面，
-> 用户在屏幕上永远看不到 —— 表现就是「脚本说起了浏览器，人没见过窗口」。
-> `tools/deskwin.py` 用裸 `CreateProcessW` + `STARTUPINFO.lpDesktop=winsta0\default` 把窗口
-> 直接生到用户桌面，并且能跨桌面枚举/置前/截图。
-> 注意 `subprocess.Popen(startupinfo=...)` 在这台机器上**不生效**（实测窗口仍落在 `exebox-*`），
-> 必须走裸 `CreateProcessW`。
+> 说明：在 Windows 隔离桌面（如 `WinSta0\exebox-*`）中直接通过 `subprocess.Popen` 启动浏览器，窗口可能不可见。`tools/deskwin.py` 通过 Win32 `CreateProcessW` 显式指定 `STARTUPINFO.lpDesktop = winsta0\default`，确保浏览器窗口渲染在当前交互式桌面上，并支持跨桌面枚举、置前与截图。
 
 窗口里要做的三件事，脚本会直接打出来：
 

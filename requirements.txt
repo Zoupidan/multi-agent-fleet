@@ -1,0 +1,8 @@
+# Core runtime dependencies for onboard/ and proto/
+# L2-channel/bridge/ uses Python standard library only.
+cryptography>=42
+curl_cffi>=0.7
+websockets>=12
+
+# Testing (optional, for running L2-channel/bridge unit tests)
+pytest>=8

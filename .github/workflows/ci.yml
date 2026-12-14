@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  offline-verify:
+    name: Offline Verification (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile-check Python modules
+        run: python -m compileall -q onboard/tools proto/tools L2-channel/bridge
+
+      - name: Run L2 bridge unit tests
+        working-directory: L2-channel/bridge
+        run: python -m pytest tests -q
+
+      - name: Run L2 bridge offline acceptance
+        working-directory: L2-channel/bridge
+        run: python acceptance.py
+
+      - name: Run Noise_XX crypto self-test
+        run: python proto/tools/noise_xx.py --self-test
+
+      - name: Run autogrant policy tests
+        run: python proto/tools/test_autogrant_policy.py
+
+      - name: Run mock benchmark
+        run: python proto/tools/bench.py --transport mock --accounts main --tag ci
+
+      - name: Shell script syntax check
+        if: runner.os == 'Linux'
+        run: |
+          bash -n L2-channel/bridge/install-service.sh \
+                  L2-channel/bridge/tgbot-inbox.sh \
+                  L2-channel/bridge/tgbot-liveness.sh \
+                  L2-channel/bridge/cell/tgbot_poll.sh

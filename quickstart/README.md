@@ -10,7 +10,7 @@
 
 - 一个 Muse 账号，已登录。
 - 一个 Telegram 账号（你本人）。
-- 一台你能控制的 Linux 机器跑桥（VM / 容器 / 本机 WSL）。**桥不在 Muse 里跑。**
+- 一台你能控制的 Linux 机器跑桥（VM / 容器 / 本机 WSL）。本指南面向**独立宿主机/外部 Linux 容器**的常驻桥部署；若要在 Muse Cell 内部无 `systemd`/无 `cron` 运行，见 [`L2-channel/bridge/cell/README.md`](../L2-channel/bridge/cell/README.md)。
 - 机器上有 `python3`。没有的话装脚本会直接报"找不到 python3"，不会假装成功。
 
 ---
@@ -130,7 +130,7 @@ python3 acceptance.py
 
 想看细节：`python3 acceptance.py --verbose`；想留现场：`--keep`。
 
-代码级验收：`python3 -m pytest tests -q`（约 114 passed / 3 skipped；3 个 skip 是平台事实，见 [VERIFICATION.md](../L2-channel/bridge/VERIFICATION.md)）。
+代码级验收：`python3 -m pytest tests -q`（Linux 下 127 passed，Windows 下 124 passed / 3 skipped；3 个 skip 为 POSIX 平台差异项，见 [VERIFICATION.md](../L2-channel/bridge/VERIFICATION.md)）。
 
 ---
 
@@ -148,7 +148,7 @@ bash install-service.sh --dry-run
 bash install-service.sh
 ```
 
-它做三件事：写 `systemd --user` 的 poller + 30 秒 liveness timer → 启动 → **验一次心跳**才返回 0。没有 systemd 就退 `nohup`。**从不写 `/etc`**（那台机器的 `/etc` 重启就没了，2026-11-26 由此漏了 23 条消息）。
+它做三件事：写 `systemd --user` 的 poller + 30 秒 liveness timer → 启动 → **验一次心跳**才返回 0。没有 systemd 就退 `nohup`。**从不写 `/etc`**（避免无状态容器/VM 重启丢失 `/etc` 下的 unit 定义）。
 
 验证：
 
