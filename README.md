@@ -207,6 +207,7 @@ multi-agent-fleet/
 ### 快速上手与接入
 | 文档 | 内容 |
 |---|---|
+| [HANDOFF.md](HANDOFF.md) | 项目交接指南：当前状态、五条一线避坑经验、演进路线与首日清单 |
 | [onboard/README.md](onboard/README.md) | 协议登录、Cookie 提取、校验与浏览器兜底排错 |
 | [proto/docs/ONBOARDING.md](proto/docs/ONBOARDING.md) | 协议客户端 30 分钟上手指南 |
 | [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) | 密钥台账与从配置页过渡到协议 API 的四级台阶 |
