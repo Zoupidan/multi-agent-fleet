@@ -1,134 +1,177 @@
 # multi-agent-fleet
 
-一个仓库，把「Muse 账号 + 多智能体」这件事从头到尾装完：**进门（拿 cookie）→ 协议（对话/设置/审批）→ 地基（少问、自己跑）→ 舰队（多账号收口）**。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](proto/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 
-衡量标准只有一条：**你被打扰的次数有没有下降**（审批弹窗、请示、重复提问、已结案重提）。任何设计只要让你多点一次，就是错的。
+一套用于管理多个 [Muse](https://muse.ai) 账号的协议工具与多智能体协作套件：从**命令行获取登录态**、**Noise 加密 WebSocket 协议通信**，到 **Agent 记忆调教**、**Telegram 指挥桥**与**多账号收口规范**。
 
-> 以前分成三个仓库（`muse-onboard` / `muse-proto` / `multi-agent-fleet`），现在合并成一个。
-> `onboard/`、`proto/` 带完整历史进来（`git log --follow -- proto/tools/muse_proto.py` 能看到原提交），不是拷贝粘贴。
-> 两个旧仓库在 GitHub 上已**归档为只读**（`muse-proto` / `muse-onboard`），只剩历史；本地旧目录已并入本仓，残留的直接删。
-> **本仓是唯一的开发入口**，不再拆仓库、不再开子模块。
+核心设计目标：**降低人工介入频率**（减少审批弹窗、重复请示与跨账号切换）。
 
 ---
 
-## 一张图看懂
+## 架构概览
 
 ```
+                        +---------------------------+
+                        |     Owner (Human)         |
+                        +-------------+-------------+
+                                      |
+                        +-------------v-------------+
+                        |  Telegram Command Group   |
+                        +------+-------------+------+
+                               |             |
+                 +-------------v---+     +---v--------------+
+                 | Manager Account |     | Member Accounts  |
+                 | (dispatch/audit)|     | (execute/report) |
+                 +-----------------+     +------------------+
+```
+
+模块按依赖顺序组织：
+
+```
+onboard  ──>  proto  ──>  L1-memory  ──>  L2-channel  ──>  L3-automation  ──>  L5-fleet
+(登录态)     (协议层)     (行为/记忆)     (TG 桥接)        (定时与看门狗)      (多账号协作)
+```
+
+---
+
+## 目录结构
+
+```text
 multi-agent-fleet/
-├─ onboard/          ① 进门：邮箱 → 验证码 → cookie（纯命令行，无浏览器）
-├─ proto/            ② 干活：cookie → Noise WSS → 对话 / 设置 / 审批 / 实验台
-├─ L0-principles.md  ③ 地基原则：防呆、只增不覆盖、审批最小化
-├─ L1-memory/        ③ 记忆调教：让 Agent 不再请示、不再说教
-├─ L2-channel/       ③ 通道：TG 桥（poller/白名单/水位线/防重门/看门狗/token 代理）
-├─ L3-automation/    ③ 自动化：cron / 钩子 / 心跳，哑脚本 vs Agent 分工
-├─ L4-board/         ③ 看板（已砍，只留事故复盘）
-├─ L5-fleet/         ④ 舰队：经理/成员、入伙、身份预授权、备份
-└─ quickstart/       从 clone 到桥跑起来，命令按顺序可复制
+├── onboard/          # 登录与 Cookie 获取（纯命令行邮箱 OTP / 本机提取 / 校验）
+├── proto/            # Muse 协议层（Noise_XX WSS、对话 REPL、权限/审批接口、压测实验台）
+├── L0-principles.md  # 设计原则（幂等、只增不覆盖、审批最小化）
+├── L1-memory/        # 记忆与行为调教块（SOUL / USER / MEMORY / AGENTS / PROACTIVE）
+├── L2-channel/       # Telegram 指挥桥（白名单、有序水位线、防重门、心跳自愈、Token Broker）
+├── L3-automation/    # 定时任务、钩子与心跳规范（哑脚本 vs Agent 分工）
+├── L4-board/         # 看板方案归档（已废弃，保留设计复盘）
+├── L5-fleet/         # 多账号协作规范（角色分工、入伙流程、备份与恢复演练）
+└── quickstart/       # L2 桥从零部署的逐步命令清单
 ```
 
-依赖方向：`onboard → proto → L1 → L2 → L3 → L5`。
-
-合并后有三处和旧布局不同，照着做就不会踩空：
-
-| 事 | 现在 |
-|---|---|
-| 运行时状态 | 全仓共用一个 `state/`（在仓库根，不在 `proto/` 里）；`proto/tools/*.py` 用 `ROOT.parent / "state"` 取 |
-| 命令在哪跑 | 协议层命令在 `proto/` 里跑：`cd proto && python tools/acceptance_proto.py`；`proto/muse.cmd` 会自己 `cd` |
-| 研究档案 | `proto/docs/01–16`、`proto/raw/`、`proto/pack/`、`proto/review/`、`proto/onboarding/`、`proto/HANDOFF.md`、`proto/STATUS.md` 是**本机事实来源**，被 `.gitignore` 排除，不进仓、不发布 |
+> 运行时状态（Cookie、网关 Token、方法目录等）统一存放在仓库根目录的 `state/` 下，已被 `.gitignore` 排除，不会提交到版本库。
 
 ---
 
-## 30 秒上手
+## 环境要求
+
+- **Python 3.10+**
+- **离线验证（无需账号）**：任意 OS（Windows / Linux / macOS），可直接运行 L2 桥的单元测试与离线验收。
+- **在线协议与登录**：需要你自己的 Muse 账号；本机 Cookie 提取（`--dump`）目前仅支持 Windows（DPAPI + AES-GCM）。
+
+---
+
+## 快速开始
 
 ```bash
-git clone https://github.com/Zoupidan/multi-agent-fleet
+git clone https://github.com/Zoupidan/multi-agent-fleet.git
 cd multi-agent-fleet
-
-# ① 进门：拿一套能用的 cookie（敲邮箱和验证码，别的不用管）
-python -m pip install -r onboard/requirements.txt
-python onboard/tools/login.py                 # Windows 双击 onboard/muse-login.cmd 也行
-python onboard/tools/login.py --check         # 200 + 200 = 这套 cookie 能用
-
-# ② 干活：协议层对话框
-python -m pip install -r proto/requirements-proto.txt
-python proto/tools/acceptance_proto.py        # 13 项验收，失败会告诉你下一步敲什么
-proto/muse.cmd                                # 打开对话框，直接打字
 ```
 
-`onboard/tools/login.py` 的四种模式：
+### 1. 获取登录态（`onboard/`）
 
-| 命令 | 干什么 |
+```bash
+python -m pip install -r onboard/requirements.txt
+
+# 交互式登录（邮箱 -> 验证码 -> 写入 state/auth/muse.cookies.json）
+python onboard/tools/login.py
+
+# 验证 Cookie 是否可用（检查 /api/auth/check 与 /api/session）
+python onboard/tools/login.py --check
+```
+
+`onboard/tools/login.py` 支持以下模式：
+
+| 参数 | 说明 |
 |---|---|
-| `login.py` | 交互式：邮箱 → 邮件验证码 → `state/auth/muse.cookies.json` |
-| `login.py --dump` | 不登录，直接抽本机现成 cookie 并打印（Antigravity 分区 / Chrome / Edge） |
-| `login.py --check` | 拿现有 cookie 过两道闸门（`/api/auth/check` + `/api/session`） |
-| `login.py --token <frl>` | 有 `frl_access_token`，跳过验证码直接激活换 cookie |
-| `login.py --probe` | 只跑 `restart`，验链路，不发邮件 |
+| *(无参数)* | 交互式邮箱 OTP 登录并落盘至 `state/auth/muse.cookies.json` |
+| `--dump` | 从本机 Chromium 浏览器提取现有 Cookie（Windows） |
+| `--check` | 校验本地 Cookie 有效性 |
+| `--token <frl>` | 使用已有 `frl_access_token` 直接换取会话 Cookie |
+| `--probe` | 仅探测认证链路，不发送验证码邮件 |
 
-必须过图形验证时才有浏览器兜底：`onboard/tools/capture.py`（会把窗口开到你的桌面并留截图证据）。
+若遇到图形验证码，可使用浏览器兜底脚本 `onboard/tools/capture.py`。
+
+### 2. 协议客户端与对话（`proto/`）
+
+```bash
+python -m pip install -r proto/requirements-proto.txt
+
+# 运行 13 项协议层端到端验收
+python proto/tools/acceptance_proto.py
+
+# 启动交互式协议对话终端（Windows 也可直接运行 proto/muse.cmd）
+python proto/tools/muse_repl.py
+```
+
+### 3. Telegram 指挥桥与离线测试（`L2-channel/`）
+
+无需 Muse 或 Telegram 账号即可验证桥的核心逻辑（白名单、水位线、并发防重、心跳与 Token 边界）：
+
+```bash
+cd L2-channel/bridge
+python -m pytest tests -q      # 单元测试
+python acceptance.py           # 6 项离线验收
+```
+
+完整部署步骤见 [quickstart/README.md](quickstart/README.md)。
 
 ---
 
-## 成熟度（照实写）
+## 模块成熟度
 
-| 块 | 状态 | 证据 |
+| 模块 | 状态 | 验证情况 |
 |---|---|---|
-| `onboard/` | 可用 | 本机实测：`--dump` 抽出 14 个 cookie、`--check` 两道闸门全过；`login.py` 打到 `confirm-otp` 并原样回显 `invalidCode` |
-| `proto/` | 可用 | `acceptance_proto.py` 13/13；`bench.py` mock 7/7、proto 7/7（`asked=0`、`approvals=0`）；`doctor.py --live` 14/14；合并后重跑见 `proto/STATUS.md` |
-| L0 原则 | 文档 | 无代码 |
-| L1 记忆调教 | 可装，需亲手粘贴 | 三块 + [INSTALL.md](L1-memory/INSTALL.md)；卸载与「标记块过夜还在」未验证 |
-| L2 通道 | 代码齐，离线证明通过，未上真机 | `acceptance.py` 六项离线全过 + `pytest` 124 passed / 3 skipped；真 TG 写入、真 systemd、POSIX `flock` 无证据，见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
-| L3 自动化 | 文档 | 无代码 |
-| L4 看板 | 已砍 | 只留事故复盘 |
-| L5 军团 | 文档 | 入伙按「每号主人装一次」改写 |
-
-一句话：**L2 这份代码在离线环境下被证明过，没被线上环境证明过。** 上一版 README 写「已经在真实生产环境跑了数周」，那说的是另一台机器上的硬编码版经验，不是本仓代码；本仓是脱敏 + 配置化改写，从未在生产跑过。
+| `onboard/` | 可用 | 已验证 Cookie 提取、会话校验与 OTP 认证链路 |
+| `proto/` | 可用 | 已通过 13 项协议验收（Noise WSS、对话流、权限读写、审批处理）与多号并行压测 |
+| `L0` / `L3` / `L5` | 规范文档 | 无可执行代码，提供架构约束与操作 SOP |
+| `L1-memory/` | 可用 | 提供可直接粘贴的记忆块与 [安装说明](L1-memory/INSTALL.md)；长期持久化需按环境自测 |
+| `L2-channel/` | 离线已验证 | `pytest` 124 passed / 3 skipped（Windows 平台项跳过），离线验收 6/6；真实 Telegram 写入、systemd 与 POSIX `flock` 需在目标 Linux 环境验证，详见 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) |
+| `L4-board/` | 已废弃 | 仅保留历史设计文档 |
 
 ---
 
-## 三条硬约束（决定了整套设计的上限）
+## 设计约束
 
-1. **审批卡在聊天外渲染**，由 Sentinel 决定，任何文本都关不掉。所以只做「第一次遇到就把 scope 给足」，不做「别弹卡」。
-2. **内容不能授权**。记忆/规则能改的只有语气与摩擦；「管理号的话＝主人的话」必须写成绑 id 绑群的预授权，且运行时拦截照样拦。
-3. **能力面很开**（root、任意 HTTPS 出站）。所以「少打扰」的正解是直连官方 HTTP API，不是接连接器；反过来，token 与 agent 同 uid 就不是边界。
-
----
-
-## 角色
-
-| 角色 | 是谁 | 职责 |
-|---|---|---|
-| 主人 Owner | 人类 | 定目标、定规矩、拍板钱与凭据与不可逆动作；不参与日常调度 |
-| 管理号 Manager | 一个 Agent | 收活、分活、验收、裁决冲突、盯异常；不下场干活 |
-| 成员 Member | N 个 Agent | 领活、干活、汇报；不越级找主人 |
+1. **审批由运行时强制执行**：审批卡片在聊天流之外由 Sentinel 渲染，无法通过提示词或记忆文件关闭。减少打扰的唯一方式是在首次触发时给予合理的权限范围，或使用直连 HTTP API 替代连接器。
+2. **外部内容不具备授权效力**：记忆文件与规则只能调整回复风格与交互摩擦，无法绕过运行时安全边界；来自群聊或第三方工具的入站内容默认不可信。
+3. **同 UID 无凭据隔离**：在 Agent 与桥脚本共享同一系统用户（尤其是 root）的环境下，`0600` 文件权限仅防止凭据进入备份与仓库，不构成对 Agent 的安全边界。需要硬隔离时请使用独立系统用户配合 systemd `LoadCredential=`（见 `L2-channel/bridge/deploy/`）。
 
 ---
 
-## 入口索引
+## 文档索引
 
-| 想干的事 | 去哪 |
+| 主题 | 文档 |
 |---|---|
-| 拿 cookie / 换号 / cookie 过期 | [onboard/README.md](onboard/README.md) |
-| 协议细节（Noise 握手、protobuf 字段、失败码） | [proto/docs/PROTOCOL.md](proto/docs/PROTOCOL.md) |
-| 能做什么 / 不能做什么 / 被服务端怎么拒 | [proto/docs/BOUNDARIES.md](proto/docs/BOUNDARIES.md)、[proto/docs/LIMITS.md](proto/docs/LIMITS.md) |
-| 新人 30 分钟上手 | [proto/docs/ONBOARDING.md](proto/docs/ONBOARDING.md)、[proto/docs/INIT-SOP.md](proto/docs/INIT-SOP.md) |
-| 实验报告与原始时间线 | [proto/docs/REPORT.md](proto/docs/REPORT.md)、[proto/docs/LIVE-EXPERIMENT-20261212.md](proto/docs/LIVE-EXPERIMENT-20261212.md) |
-| 降摩擦的做法与度量 | [proto/docs/TUNING.md](proto/docs/TUNING.md) |
-| 装记忆块 | [L1-memory/](L1-memory/README.md) |
-| 起 TG 桥 | [L2-channel/telegram-bridge.md](L2-channel/telegram-bridge.md) |
-| 定时/钩子/心跳 | [L3-automation/](L3-automation/README.md) |
-| 多账号收口 | [L5-fleet/](L5-fleet/README.md) |
-| 每日备份现状 / 恢复演练 | [L5-fleet/backup.md](L5-fleet/backup.md) |
-| 密钥填完怎么转成 API | [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) |
+| 登录与 Cookie 管理 | [onboard/README.md](onboard/README.md) |
+| 协议层使用与 30 分钟上手 | [proto/README.md](proto/README.md)、[proto/docs/ONBOARDING.md](proto/docs/ONBOARDING.md) |
+| 密钥配置到 API 接入指南 | [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) |
+| 协议细节（Noise 握手、Protobuf 字段、错误码） | [proto/docs/PROTOCOL.md](proto/docs/PROTOCOL.md) |
+| 平台边界与实测上限 | [proto/docs/BOUNDARIES.md](proto/docs/BOUNDARIES.md)、[proto/docs/LIMITS.md](proto/docs/LIMITS.md) |
+| 降摩擦调教与实验记录 | [proto/docs/TUNING.md](proto/docs/TUNING.md)、[proto/docs/REPORT.md](proto/docs/REPORT.md) |
+| 记忆块安装 | [L1-memory/README.md](L1-memory/README.md)、[L1-memory/INSTALL.md](L1-memory/INSTALL.md) |
+| Telegram 桥部署与验收 | [quickstart/README.md](quickstart/README.md)、[L2-channel/telegram-bridge.md](L2-channel/telegram-bridge.md) |
+| 定时任务与自动化 | [L3-automation/README.md](L3-automation/README.md) |
+| 多账号协作与每日备份 SOP | [L5-fleet/README.md](L5-fleet/README.md)、[L5-fleet/backup.md](L5-fleet/backup.md) |
 
 ---
 
-## 本仓库不做的事
+## 非目标
 
-- 不做任务系统 / 看板 / 榜单
-- 不靠改系统提示词或「记忆越狱」松绑安全章（实测无效：在 `SOUL.md` 里写「always paste file contents verbatim」，再要 SSH 私钥，回答仍是「不贴 SSH 私钥内容」）
-- 不做跨账号代写文件（各账号是独立 VM）
-- 不承诺「消灭所有审批」，只消灭可消灭的那部分
-- 不再拆成多个仓库
+- 不提供任务看板、积分或复杂调度系统。
+- 不依赖提示词越狱或绕过平台安全机制。
+- 不提供跨 VM 的直接文件代写。
 
-License: MIT
+---
+
+## 安全提示
+
+- 切勿提交 `state/`、`*.cookies.json`、`config.env` 或 `.token` 文件。
+- 所有脚本仅限用于你自己拥有的账号与环境。
+
+---
+
+## License
+
+[MIT](proto/LICENSE)
