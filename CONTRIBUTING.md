@@ -9,6 +9,7 @@ Contributions that improve protocol reliability, bridge test coverage, documenta
 - `L0-principles.md` & `L1-memory/` — Standing rules, memory blocks, and verification criteria.
 - `L2-channel/` — Telegram command bridge (zero third-party runtime dependencies; stdlib only).
 - `L3-automation/` & `L5-fleet/` — Automation, watchdogs, fleet governance, and backup SOPs.
+- `fleet/` — Unified CLI and library (`python -m fleet`): `init` / `tune` / `work` / `collab` plus memory curation (`tune memory`). New features go here, not into `proto/tools/` or `onboard/tools/` copies.
 
 ## Local Verification (No Account Required)
 
@@ -20,14 +21,17 @@ cd L2-channel/bridge
 python -m pytest tests -q
 python acceptance.py
 
-# 2. Protocol crypto, autogrant policy, and mock benchmark
+# 2. Unified fleet modules (offline, no real cookies/network)
+python -m pytest tests -q
+
+# 3. Protocol crypto, autogrant policy, and mock benchmark
 cd ../../
 python proto/tools/noise_xx.py --self-test
 python proto/tools/test_autogrant_policy.py
 python proto/tools/bench.py --transport mock --accounts main --tag verify
 
-# 3. Syntax check across all Python modules
-python -m compileall -q onboard/tools proto/tools L2-channel/bridge
+# 4. Syntax check across all Python modules
+python -m compileall -q fleet onboard/tools proto/tools L2-channel/bridge
 ```
 
 On POSIX systems, also syntax-check the shell scripts:

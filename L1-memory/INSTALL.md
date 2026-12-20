@@ -140,6 +140,7 @@ sed -i '/fleet-test/d; /存活测试块/d; /如果这行还在/d' "$D/MEMORY.md"
 
 - **日常**：你纠正一次，它当场把教训写成新规矩；你关闭一个事项，它进结案清单永不重提；新偏好自动沉淀，你不用重复交代。打扰应该是可感知的下降。
 - **定期维护**：记忆会污染、画像会过期。每月让 Agent 做一次记忆审计（查矛盾、查过期、查推测冒充实测）和画像复核（确认「我还是这样吗」）。装了 L3 自动化层后这件事由定时任务接管；只装 L1 的话靠你手动触发——这是层间依赖的真实代价，不假装 L1 能自维护。
+- **工程化维护（新增）**：`python -m fleet tune blocks` 体检标记块；`python -m fleet tune memory audit --live` 做只读体检（预算/重复/过期引用/长行/旧笔记）；`snapshot → distill` 产出带来源的候选 proposal，审阅后再 `apply --dry-run` / `apply`。工具不替代平台后台自动蒸馏，也不替你判断语义真假；详细护栏与节奏见 [docs/modules/memory-curation.md](../docs/modules/memory-curation.md)。
 - **升级**：规矩包出新版时，看新旧标记块的 diff，用新版整块替换旧块（先按第 5 步删旧块，再按第 2 步粘新块）。块外内容不受影响。不升级也行，旧版继续有效。
 - **改规矩**：改法与冲突处理见 [agent-rules.md](agent-rules.md)。
 

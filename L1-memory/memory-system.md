@@ -24,6 +24,17 @@ Agent 的记忆不是聊天记录，是**分层的文件系统**。每一层有�
 
 `memory/YYYY-MM-DD.md`：当天的原始记录——发生了什么、查了什么、决定了什么。长期记忆的原料层。后台系统定期把每日笔记蒸馏进 MEMORY.md，但 Agent 在会话中也要主动沉淀，不能全等后台。
 
+## 沉淀整理与防腐烂（可执行工具）
+
+规范之外的落地工具在 `fleet.tune`（`python -m fleet tune memory ...`），不替代平台后台的自动记忆，也不调用 LLM：
+
+- `snapshot`：只读拉取站立文件与 `memory/**/*.md` 到 `state/memory/snapshots/`，含 manifest；
+- `audit`：检查每轮注入上下文的预算（膨胀）、重复/近重复行、已废弃工具引用（如旧 `media.generate_image`）、超长行与旧每日笔记，输出分级问题与建议；
+- `distill`：从每日笔记抽取带来源/claim 的持久候选，对比 `MEMORY.md` 与历史 ledger 去重，产出 proposal 供主人/经理审阅；
+- `apply`：只把选中候选并入 `MEMORY.md` 的受管区块；写前本地备份、紧邻重读做并发检测、预算护栏、写后回读校验、失败恢复、成功后更新 ledger。压缩全文用 `--replacement`（默认拒绝删非受管原行，`--allow-remove` 才放行且先归档）。
+
+记忆腐烂的信号与处理节奏（每周 audit、增量 distill、每月压缩）见 [docs/modules/memory-curation.md](../docs/modules/memory-curation.md)。工具不判断语义真假，推测/决定/纠错仍需主人确认；平台后台重写 MEMORY 是常态，apply 报 `conflict` 是护栏生效，等合并结束再快照。
+
 ## 人物与群组档案
 
 `memory/people/` 与 `memory/groups/`，各有一个 `INDEX.md`（按亲疏排序的索引，注入上下文）+ 每人/每群一页。

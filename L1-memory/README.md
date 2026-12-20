@@ -13,6 +13,7 @@
 - [agent-rules.md](agent-rules.md) — 规矩模板：长期规矩、协作契约、打断条件、授权边界
 - [memory-system.md](memory-system.md) — 记忆系统：站立文件、每日笔记、人物档案、检索与备份纪律
 - [templates/](templates/) — SOUL / MEMORY 模板（标记块追加安装，不覆盖已有内容）
+- `python -m fleet tune memory ...` — 可执行的沉淀记忆整理/防腐烂工具（快照、审计、候选蒸馏、安全回写）；原理与护栏见 [docs/modules/memory-curation.md](../docs/modules/memory-curation.md)
 
 ## 安装：主人亲手粘贴，不要让 Muse 自己装
 
@@ -36,3 +37,4 @@
 - **记忆污染**：Agent 自写记忆会自我强化错误。对策：实测与推测分开标注、定期记忆审计查矛盾与过期、主人纠错固定入口、纠正当场落盘成规矩。
 - **模板填不好**：画像靠访谈生成，不靠用户对着空模板填。安装流程含 10 问访谈。
 - **体积失控**：站立文件每轮注入，设体积上限与降级规则，索引注入、全文按需读。
+- **防腐烂工具**：`python -m fleet tune blocks` 校验 L1 标记块；`python -m fleet tune memory audit --live` 检查预算/重复/过期引用；`snapshot → distill → apply` 用于把每日笔记的持久事实沉淀进 MEMORY（默认先审 proposal，不自动写）。

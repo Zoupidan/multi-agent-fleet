@@ -30,7 +30,10 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Compile-check Python modules
-        run: python -m compileall -q onboard/tools proto/tools L2-channel/bridge
+        run: python -m compileall -q fleet onboard/tools proto/tools L2-channel/bridge
+
+      - name: Run unified fleet module tests
+        run: python -m pytest tests -q
 
       - name: Run L2 bridge unit tests
         working-directory: L2-channel/bridge

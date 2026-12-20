@@ -1,6 +1,6 @@
 # 项目交接指南（Handoff）
 
-> 更新日期：2026-12-14 · 面向接手本仓库的维护者与运维人员。读完本文可在 10 分钟内了解现状、避开已踩过的坑，并决定下一步路线。
+> 更新日期：2026-12-20 · 面向接手本仓库的维护者与运维人员。读完本文可在 10 分钟内了解现状、避开已踩过的坑，并决定下一步路线。
 
 ---
 
@@ -8,9 +8,10 @@
 
 | 维度 | 状态 | 说明 |
 |---|---|---|
-| **仓库形态** | 单仓收口完成 | 原 `muse-onboard` 与 `muse-proto` 已通过 `git subtree` 带完整历史合并入本仓（`onboard/`、`proto/`），旧仓在 GitHub 已归档只读。 |
-| **自动化验证** | CI 双平台全绿 | `.github/workflows/ci.yml` 在 `ubuntu-latest` 与 `windows-latest` 上自动运行全量离线测试：`L2` `pytest`（127/124 passed）+ `acceptance.py`（6/6）+ `noise_xx`（5/5）+ `autogrant` 策略（6/6）+ `bench --transport mock`（7/7）+ `compileall` + `bash -n`。 |
-| **在线测试账号** | 当前无测试号 | 早期用于开发验证的测试账号已退出，目前无在线实测账号；后续在线验证请使用接手人自有账号。 |
+| **仓库形态** | 单仓收口 + 模块化 | 原 `muse-onboard` 与 `muse-proto` 已并入本仓（`onboard/`、`proto/`），旧仓在 GitHub 已归档只读，**不再向 proto 仓提交**。2026-12-20 新增统一包 `fleet/`（`init` / `tune` / `work` / `collab` + 沉淀记忆整理），新功能只写这里，旧目录保留实现与兼容。 |
+| **自动化验证** | 新增统一包离线全绿 | `.github/workflows/ci.yml` 运行：`python -m pytest tests -q`（统一包 270 passed）+ `L2` `pytest`（Linux 127 / Windows 124 passed, 3 skipped）+ `acceptance.py`（6/6）+ `noise_xx`（5/5）+ `autogrant` 策略（6/6）+ `bench --transport mock`（7/7）+ `compileall` + `bash -n`。 |
+| **在线测试账号** | 自有账号「达奇」可用（只读+沙盒写入已验证） | 2026-12-20 root 用仓库 `state/` 登录态实测：`fleet init doctor --live` 返回名称 `达奇`（pass 20/20）；`work identity/fs-read/stats`、`tune memory snapshot/audit/distill --live` 与单候选 apply `--dry-run` 通过；在 `workspace/fleet-selftest/` 用协议写入 29B 文本与 1,700,000B 随机二进制（4 块，512KiB/块）并完整回读一致，随后协议删除并 stat 404 确认清理。真实发送消息、媒体生成、审批决策与远程 MEMORY 真实写入未纳入默认回归，按需用自有账号单独验证。 |
+| **沉淀记忆整理** | 已补齐 | 此前只有 `L1-memory/` 规范（平台后台自动把每日笔记蒸馏进 MEMORY）；现 `fleet/tune/` 提供确定性 `snapshot → audit → distill → apply`：预算/重复/废弃引用体检、候选提案、受管区块回写、本地备份/归档、并发检测、回读校验、replacement 压缩护栏。`POST /memory/consolidate` 仍 `accepted:false`（平台调度，本工具不替代它）。见 [docs/modules/memory-curation.md](docs/modules/memory-curation.md)。 |
 | **L2 桥实机状态** | 离线完备，线上待验 | 真实 Telegram Bot 写入、真实 Linux `systemd --user` 与 POSIX `flock` 尚未在目标宿主机执行线上回归（详见 [L2-channel/bridge/VERIFICATION.md](L2-channel/bridge/VERIFICATION.md)）。 |
 | **备份现状** | 仅有规范，未做演练 | 平台侧 00:00 覆盖式全量备份从未执行过恢复演练；成员侧备份目前只有规范与校验命令（详见 [L5-fleet/backup.md](L5-fleet/backup.md)）。 |
 
@@ -52,12 +53,17 @@ git clone https://github.com/Zoupidan/multi-agent-fleet.git
 cd multi-agent-fleet
 python -m pip install -r requirements.txt
 
+# 0. 统一入口帮助与离线测试（不需要任何账号/cookie）
+python -m fleet --help
+python -m fleet init status
+python -m pytest tests -q
+
 # 1. 验证 L2 Telegram 桥（零第三方依赖）
 cd L2-channel/bridge
 python -m pytest tests -q
 python acceptance.py
 
-# 2. 验证协议加密、审批策略与 Mock 实验台
+# 2. 验证旧协议组件：加密、审批策略与 Mock 实验台
 cd ../..
 python proto/tools/noise_xx.py --self-test
 python proto/tools/test_autogrant_policy.py
@@ -69,12 +75,13 @@ python proto/tools/bench.py --transport mock --accounts main --tag handoff-check
 ### 场景 B：已有自有 Muse / Telegram 账号（上线运行）
 
 1. **拿登录态**：按 [onboard/README.md](onboard/README.md) 执行 `python onboard/tools/login.py` 与 `--check`，产出 `state/auth/muse.cookies.json`。
-2. **验协议通路**：按 [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) 走完 L0–L3 四级台阶，直到 `python proto/tools/acceptance_proto.py` 输出 `13/13 通过`。
+2. **验协议通路**：`python -m fleet init doctor --live`、`python -m fleet work identity`（只读）；需要完整旧验收时再跑 `python proto/tools/acceptance_proto.py`。
 3. **写记忆块**：按 [L1-memory/INSTALL.md](L1-memory/INSTALL.md) 亲手粘贴记忆块，遵守上文**零雷词原则**，并执行 V0–V6 验收。
-4. **装 Telegram 桥**：
+4. **记忆体检/整理**：`python -m fleet tune blocks`；`python -m fleet tune memory snapshot` → `audit --snapshot <dir>` → `distill --snapshot <dir> --since-days 3` → 人工审 proposal 后 `apply --proposal <json> --dry-run`，确认再去掉 `--dry-run`。**不要**在平台后台合并窗口期强行覆盖；出现 conflict 等合并结束重试。
+5. **装 Telegram 桥**：
    - 独立 Linux 宿主机：按 [quickstart/README.md](quickstart/README.md) 跑 `init_env.py` → `doctor.py` → `install-service.sh`，并补齐 [VERIFICATION.md](L2-channel/bridge/VERIFICATION.md) 中的真实 Telegram / systemd / `flock` 验证。
    - Muse Cell 内部无 systemd 环境：按 [L2-channel/bridge/cell/README.md](L2-channel/bridge/cell/README.md) 注册轮询与看门狗钩子。
-5. **做一次恢复演练**：按 [L5-fleet/backup.md](L5-fleet/backup.md) 第 5 节执行首次备份恢复演练，把实测耗时与结论填入记录表。
+6. **做一次恢复演练**：按 [L5-fleet/backup.md](L5-fleet/backup.md) 第 5 节执行首次备份恢复演练，把实测耗时与结论填入记录表。
 
 ---
 
@@ -83,6 +90,11 @@ python proto/tools/bench.py --transport mock --accounts main --tag handoff-check
 | 你想了解什么 | 去看哪份文档 |
 |---|---|
 | 项目总览与快速入口 | [README.md](README.md) |
+| 四个业务域总览 / 命令速查 | [docs/modules/README.md](docs/modules/README.md) |
+| 初始化体检与登录委托 | [docs/modules/init.md](docs/modules/init.md) |
+| 工作模块（对话/文件/媒体） | [docs/modules/work.md](docs/modules/work.md) |
+| 调教与记忆整理 CLI | [docs/modules/tune.md](docs/modules/tune.md)、[docs/modules/memory-curation.md](docs/modules/memory-curation.md) |
+| 协同/Telegram 桥入口 | [docs/modules/collab.md](docs/modules/collab.md) |
 | 密钥分类台账与接入 API 步骤 | [proto/docs/KEYS-TO-API.md](proto/docs/KEYS-TO-API.md) |
 | 协议字段、审批结构与错误码 | [proto/docs/PROTOCOL.md](proto/docs/PROTOCOL.md) |
 | 平台可控面与实测硬拒绝清单 | [proto/docs/BOUNDARIES.md](proto/docs/BOUNDARIES.md)、[proto/docs/LIMITS.md](proto/docs/LIMITS.md) |

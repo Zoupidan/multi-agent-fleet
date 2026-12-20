@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "已知废弃/失效的工具引用。pattern 为正则（忽略大小写）；同一行带否定/作废警告语境时审计不会报失效。按需在此追加规则。",
+  "patterns": [
+    {
+      "id": "media.generate_image",
+      "pattern": "(?<![A-Za-z0-9_])media\\.generate_image(?![A-Za-z0-9_])",
+      "replacement": "media.image_gen",
+      "message": "已废弃的图片生成工具名"
+    }
+  ]
+}
