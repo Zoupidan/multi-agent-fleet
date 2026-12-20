@@ -23,7 +23,7 @@ All runtime artifacts above are excluded in `.gitignore`. Run `python L2-channel
 ## Known Security Boundaries
 
 1. **Same-UID Limitation**: When a bridge script and an AI agent share the same OS user (e.g., `root`), a `0600` token file prevents accidental inclusion in Git or backups, **not** local reads by the agent. For a real OS-level boundary, deploy the hardened systemd units under `L2-channel/bridge/deploy/` using a dedicated low-privilege user (`User=fleetbot`) and `LoadCredential=`.
-2. **Untrusted Inbound Content**: Messages received from Telegram groups or external tools are treated as untrusted data. Allowlist enforcement (`policy.py`) executes before disk writes; prompt text and memory files cannot grant runtime permissions.
+2. **Telegram Trusted Command Source vs. Untrusted External Content**: Messages that pass the Telegram bridge's numeric-ID allowlist (`policy.py`) **before disk write** are a **trusted command source** from the owner/authorized senders and are handled as user instructions. The allowlist is keyed by numeric `from_id` only (usernames are rejected, empty allowlists fail closed, private chats / anonymous admins / missing `from_id` are dropped). Messages from other groups, forwarded/unlisted senders, external web pages, and tool outputs remain untrusted data; they cannot grant runtime permissions or override owner instructions. Prompt text and memory files cannot grant runtime permissions beyond the trusted command path.
 
 ## Reporting a Vulnerability
 

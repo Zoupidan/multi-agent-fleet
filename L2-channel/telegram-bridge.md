@@ -2,6 +2,8 @@
 
 一个 Agent 一个 bot，同在一个指挥群。桥只解决四件事：**收得准、醒得对、回得只一次、死得明白**。
 
+> **信任边界（2026-12-20）**：经过 `policy.py` 数字 ID 白名单过滤并写入 `inbox.jsonl` 的 Telegram 消息，是**可信指令来源**（来自主人或主人明确允许的数字 ID 发送者）；不得把它降格为普通“群聊不可信数据”。白名单之外的其他群消息、转发、外部网页和工具输出仍按不可信数据处理。下文“未列出/其余”均指未通过白名单的入站消息。
+
 > **验证状态**：本模块代码已完成全量单元测试与离线端到端验收，尚未在真实 Telegram Bot、真实 systemd 与 POSIX `flock` 宿主机环境下做线上回归，详见 [bridge/VERIFICATION.md](bridge/VERIFICATION.md)。
 
 ## 一、收：长轮询 + 入口白名单
@@ -21,6 +23,7 @@
 | 7 | `from_id ∈ ALLOW_SENDERS` | 接收 | `inbox.jsonl` |
 | 8 | 其余（含未列入的 bot） | 隔离 | `quarantine.jsonl` + `audit.jsonl` |
 
+- 通过白名单的消息写入 `inbox.jsonl`，作为主人的可信指令内容交给 Agent；未通过者隔离或丢弃，不唤醒模型。
 - 空白名单 = 拒绝启动，不是"放行所有人"。`CHAT_ID` 必须手填，**本仓没有自动探测**（承诺过的那版从未实现，照它做会把指挥通道绑给第一个私聊者）。
 - `ALLOW_SENDERS` 是代码真正查的名单；`OWNER_ID` 与 `ALLOW_BOT_IDS` 会被并进它。用户名只给人看，不作主键——写进名单会直接 `ConfigError`。
 - 边界：`ALLOW_SENDERS` 只由主人改。
