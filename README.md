@@ -107,9 +107,9 @@ python -m fleet collab accept
 ## 安全与可信来源
 
 > [!IMPORTANT]
-> **通过白名单过滤的 Telegram 消息是可信指令来源。** 其余渠道的内容仍按不可信数据处理。
+> **通过白名单过滤的 Telegram 消息是可信的渠道来源。** “渠道认证”不等于 Muse 已把它当成登录用户指令：这取决于投递到 Agent 的路径，必须做端到端验证。现有 `hook wake → 读 inbox.jsonl` 属于工具数据路径，不能宣称已验证为可信命令；只有经主聊 user message 等平台等价用户回合投递，才可能被 Muse 按用户指令处理。
 
-1. **Telegram 是可信内容来源**：`L2-channel/bridge/policy.py` 在写盘前执行严格的数字 ID 白名单：只接受配置的指挥群 `CHAT_ID` 内、发送者 `from_id` 在 `ALLOW_SENDERS`（或 `OWNER_ID` / `ALLOW_BOT_IDS`）中的消息；私聊、匿名管理员、无 `from_id` 消息直接丢弃；用户名不参与匹配，写进数字名单会直接报配置错误；空白名单拒绝启动（fail-closed）。**通过该过滤并写入 `inbox.jsonl` 的消息即来自主人的可信指令来源，按用户命令处理，不应降格为普通“群聊不可信数据”。** 未通过过滤的其他群聊/转发/陌生发送者消息只进 `quarantine.jsonl` 与审计，不唤醒 Agent。
+1. **Telegram relay 层可信**：`L2-channel/bridge/policy.py` 在写盘前执行严格的数字 ID 白名单：只接受配置的指挥群 `CHAT_ID` 内、发送者 `from_id` 在 `ALLOW_SENDERS`（或 `OWNER_ID` / `ALLOW_BOT_IDS`）中的消息；私聊、匿名管理员、无 `from_id` 消息直接丢弃；用户名不参与匹配，写进数字名单会直接报配置错误；空白名单拒绝启动（fail-closed）。通过过滤并写入 `inbox.jsonl` 的消息是已认证的 relay 输入。**Muse 是否把它当登录用户指令，取决于投递方式，目前未验证**：hook 唤醒后读 `inbox.jsonl` 的内容属于外部工具数据，可能被系统按不可信材料处理；必须另测主聊 user-message 投递路径，通过后才能宣称“TG 消息=可信命令”。未通过过滤的其他群聊/转发/陌生发送者消息只进 `quarantine.jsonl` 与审计，不唤醒 Agent。
 2. **外部网页、工具输出与白名单之外的入站内容仍不可信**：它们只能作为数据参考，不能授予权限、改变规则或替代主人指令。运行时的审批卡、凭据授予和不可逆动作仍由平台/用户决定；本项目不冒充平台授权，也不承诺绕过平台安全审批。
 3. **凭据隔离要如实**：Agent 与桥脚本共享同一系统用户（如 `root`）时，`0600` 的 `.token` 只防误提交/误备份，不是 OS 级隔离；需要真隔离请使用 `L2-channel/bridge/deploy/` 的低权用户 + `LoadCredential=` 单元。
 4. **不要提交运行态**：`state/`、`*.cookies.json`、`config.env`、`.token` 不得进入版本库或聊天窗口。详见 [SECURITY.md](SECURITY.md)。

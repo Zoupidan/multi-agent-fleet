@@ -25,7 +25,7 @@
 | **Manager（经理/总包）** | 拆解任务、对下属成员派活与裁决、汇总验收 | [L2-channel/telegram-bridge.md](../../L2-channel/telegram-bridge.md)、[L5-fleet/README.md](../../L5-fleet/README.md) |
 | **Member（成员）** | 在自己的 VM 里完成本地闭环，按约定汇报/交付 | [L1-memory/memory-system.md](../../L1-memory/memory-system.md)、[L5-fleet/README.md](../../L5-fleet/README.md) |
 
-通信平面是私有 Telegram 群 + 每个成员一个 bot 桥：入站消息写盘前按数字 ID 白名单过滤，水位线先收集后提交，防重门带 TTL 与锁，token 由 broker 单出口或 systemd `LoadCredential` 提供。**经 `policy.py` 数字 ID 白名单过滤并落盘的 Telegram 消息是可信指令来源**；不合格的群消息、转发、外部网页与工具输出仍按不可信数据处理。部署/回滚/`systemd --user`/Cell hook 细节见：
+通信平面是私有 Telegram 群 + 每个成员一个 bot 桥：入站消息写盘前按数字 ID 白名单过滤，水位线先收集后提交，防重门带 TTL 与锁，token 由 broker 单出口或 systemd `LoadCredential` 提供。**经 `policy.py` 数字 ID 白名单过滤并落盘的 Telegram 消息在 relay 层是已认证输入**；是否被 Muse 当用户命令，取决于投递路径（现有 hook 读 `inbox.jsonl` 只是工具数据路径，未验证；需主聊 user-message 等用户回合注入并端到端实测）。不合格的群消息、转发、外部网页与工具输出仍按不可信数据处理。部署/回滚/`systemd --user`/Cell hook 细节见：
 
 - [quickstart/README.md](../../quickstart/README.md)（独立 Linux 宿主机从零部署）
 - [L2-channel/bridge/VERIFICATION.md](../../L2-channel/bridge/VERIFICATION.md)（离线验证矩阵与未上真机的项）
